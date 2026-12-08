@@ -1,0 +1,71 @@
+{
+  "name": "Taminator",
+  "short_name": "Taminator",
+  "description": "Taminator works with any ERC20 / BEP20 / ARC20 / TRC20 tokens and supports the most popular cryptocurrencies — Bitcoin, Bitcoin Cash, Ethereum, Litecoin, XRP, Stellar, Dogecoin, Dash, Monero, Cardano, Solana and Binance Smart Chain.",
+  "start_url": "/",
+  "icons": [
+    {
+      "src": "android-chrome-192x192.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "android-chrome-512x512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "theme_color": "#0066FF",
+  "background_color": "#051338",
+  "display": "standalone",
+  "protocol_handlers": [
+    {
+      "protocol": "web+bitcoincash",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "bitcoin",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "web+bitcoin",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "web+cardano",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "web+dash",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "web+dogecoin",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "ethereum",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "web+ethereum",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "web+litecoin",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "web+monero",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "web+stellar",
+      "url": "/wallet/bip21/%s"
+    },
+    {
+      "protocol": "web+ripple",
+      "url": "/wallet/bip21/%s"
+    }
+  ]
+}

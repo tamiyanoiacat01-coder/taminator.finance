@@ -1,0 +1,14 @@
+{
+  "name": "coinwallet-app",
+  "private": true,
+  "version": "6.33.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node server/server.js",
+    "build": "node scripts/build.mjs",
+    "start": "node server/server.js",
+    "preview": "node server/server.js",
+    "lint": "node --check server/app.js && node --check server/server.js && node --check server/lib/db.js && node --check server/lib/cryptos.js && node --check server/lib/deviceCookie.js && node --check server/lib/esmresolver.js && node --check server/lib/v3/api.js && node --check server/lib/v4/api.js && node --check server/lib/v3/handlers.js && node --check server/lib/v4/handlers.js && node --check api/index.js && node --check scripts/postinstall.mjs && node --check scripts/build.mjs",
+    "postinstall": "node scripts/postinstall.mjs"
+  }
+}

@@ -1,0 +1,368 @@
+<script>
+import {
+  Amount,
+  CsWallet,
+  errors,
+} from '@coinspace/cs-common';
+import {
+  ExchangeAmountError,
+  ExchangeBigAmountError,
+  ExchangeDisabledError,
+  ExchangeSmallAmountError,
+  InternalExchangeError,
+} from '../../../lib/exchanges/BaseExchange.js';
+import {
+  cryptoSubtitle,
+  cryptoToFiat,
+} from '../../../lib/helpers.js';
+
+import CsButton from '../../../components/CsButton.vue';
+import CsButtonGroup from '../../../components/CsButtonGroup.vue';
+import CsCryptoLogo from '../../../components/CsCryptoLogo.vue';
+import CsFormAmountInput from '../../../components/CsForm/CsFormAmountInput.vue';
+import CsFormDropdown from '../../../components/CsForm/CsFormDropdown.vue';
+import CsFormGroup from '../../../components/CsForm/CsFormGroup.vue';
+import CsStep from '../../../components/CsStep.vue';
+import MainLayout from '../../../layouts/MainLayout.vue';
+import { onShowOnHide } from '../../../lib/mixins';
+
+import debounce from 'p-debounce';
+
+export default {
+  components: {
+    MainLayout,
+    CsFormAmountInput,
+    CsButton,
+    CsButtonGroup,
+    CsCryptoLogo,
+    CsFormDropdown,
+    CsFormGroup,
+  },
+  extends: CsStep,
+  mixins: [onShowOnHide],
+  data() {
+    return {
+      isLoading: false,
+      isLoadingMaxAmount: false,
+      isEstimating: false,
+      subtitle: cryptoSubtitle(this.$wallet),
+      amount: undefined,
+      errors: {},
+      priceTo: undefined,
+    };
+  },
+  async onShow() {
+    if (this.$wallet.balance?.value === 0n) {
+      this.replace('poor');
+      return;
+    }
+    this.isLoading = true;
+    this.updateStorage({
+      // cache price for all steps
+      price: await this.$account.market.getPrice(this.$wallet.crypto._id, this.$currency),
+      pricePlatform: await this.$account.market.getPrice(this.$wallet.platform._id, this.$currency),
+      priceUSD: this.$wallet.isCsFeeSupported ?
+        await this.$account.market.getPrice(this.$wallet.crypto._id, 'USD') : undefined,
+      provider: this.storage.provider || 'direct',
+    });
+    this.isLoading = false;
+  },
+  computed: {
+    to() {
+      return this.storage.to;
+    },
+    amountConverted() {
+      if (this.priceTo === undefined) {
+        return;
+      }
+      if (this.estimation?.result === undefined) {
+        return '0';
+      }
+      return cryptoToFiat(this.estimation.result, this.priceTo);
+    },
+    estimation() {
+      if (this.storage.estimations?.length) {
+        return this.storage.estimations.find((item) => item.provider === this.storage.provider)
+          || this.storage.estimations[0];
+      }
+    },
+  },
+  watch: {
+    amount: debounce(function() {
+      this.estimate();
+    }, 300),
+    async to() {
+      this.clean();
+      this.estimate();
+      if (this.to) {
+        this.priceTo = await this.$account.market.getPrice(this.to.crypto._id, this.$currency);
+      } else {
+        this.priceTo = undefined;
+      }
+    },
+  },
+  methods: {
+    clean() {
+      this.updateStorage({
+        estimations: [],
+        estimation: undefined,
+        provider: 'direct',
+      });
+      this.errors = {};
+    },
+    getEstimateGasLimit() {
+      if (!this.$wallet.isGasLimitSupported) return undefined;
+      if (this.estimation?.gas) {
+        try {
+          return BigInt(this.estimation.gas);
+        } catch {
+          // fallback
+        }
+      }
+      if (this.to && this.$wallet.gasLimitSmartContract) {
+        return this.$wallet.gasLimitSmartContract;
+      }
+      return this.$wallet.gasLimit;
+    },
+    async estimate() {
+      if (!this.to || this.amount === undefined || this.amount.value === 0n) {
+        this.clean();
+        return;
+      }
+      this.isEstimating = true;
+      this.errors = {};
+      try {
+        if (!this.$account.exchanges.isSupported(this.$wallet.crypto, this.to.crypto)) {
+          throw new ExchangeDisabledError();
+        }
+        if (this.$wallet.isFeeRatesSupported) await this.$wallet.loadFeeRates();
+        await this.$wallet.validateAmount({
+          address: this.$wallet.dummyExchangeDepositAddress,
+          // use default fee rate
+          feeRate: this.$wallet.isFeeRatesSupported ? CsWallet.FEE_RATE_DEFAULT : undefined,
+          gasLimit: this.$wallet.isGasLimitSupported ? this.$wallet.gasLimit : undefined,
+          amount: this.amount,
+          price: this.storage.priceUSD,
+        });
+        const estimations = await this.$account.exchanges.estimateExchange({
+          from: this.$wallet.crypto._id,
+          to: this.to.crypto._id,
+          amount: this.amount,
+          fromCrypto: this.$wallet.crypto,
+          toCrypto: this.to.crypto,
+          fromAddress: this.$wallet.address,
+        });
+        this.updateStorage({
+          estimations,
+          estimation: estimations[0],
+          provider: estimations[0].provider,
+        });
+      } catch (err) {
+        this.clean();
+        this.handleError(err);
+      } finally {
+        this.isEstimating = false;
+      }
+    },
+    async confirm() {
+      if (!this.amount?.value) {
+        this.errors['amount'] = this.$t('Invalid value');
+        return;
+      }
+      if (!this.to) {
+        this.errors['to'] = this.$t('Please select a crypto to swap');
+        return;
+      }
+      if (Object.keys(this.errors).length) return;
+      if (!this.estimation) return;
+
+      const amount = this.amount || new Amount(0, this.$wallet.crypto.decimals);
+      this.isLoading = true;
+      this.errors = {};
+      try {
+        const fee = await this.$wallet.estimateTransactionFee({
+          address: this.$wallet.dummyExchangeDepositAddress,
+          feeRate: this.$wallet.isFeeRatesSupported ? CsWallet.FEE_RATE_DEFAULT : undefined,
+          gasLimit: this.getEstimateGasLimit(),
+          amount,
+          price: this.storage.priceUSD,
+        });
+        this.updateStorage({
+          exchange: true,
+          amount,
+          amountTo: this.estimation.result,
+          estimation: this.estimation,
+          address: (this.to.crypto.supported && this.$account.wallet(this.to.crypto._id))
+            ? 'your wallet' : undefined,
+          priceTo: this.priceTo,
+          fee,
+        });
+        this.next('address');
+      } catch (err) {
+        this.handleError(err);
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async setMaxAmount() {
+      this.isLoadingMaxAmount = true;
+      try {
+        if (this.$wallet.isFeeRatesSupported) await this.$wallet.loadFeeRates();
+        this.amount = await this.$wallet.estimateMaxAmount({
+          address: this.$wallet.dummyExchangeDepositAddress,
+          feeRate: this.$wallet.isFeeRatesSupported ? CsWallet.FEE_RATE_DEFAULT : undefined,
+          gasLimit: this.getEstimateGasLimit(),
+          price: this.storage.priceUSD,
+        });
+      } catch (err) {
+        this.handleError(err);
+      } finally {
+        this.isLoadingMaxAmount = false;
+      }
+    },
+    handleError(err) {
+      if (err instanceof ExchangeSmallAmountError) {
+        this.errors['amount'] = this.$t('Value is too small, minimum {amount} {symbol}', {
+          amount: err.amount,
+          symbol: this.$wallet.crypto.symbol,
+        });
+        return;
+      }
+      if (err instanceof ExchangeBigAmountError) {
+        this.errors['amount'] = this.$t('Value is too big, maximum {amount} {symbol} (incl. fee)', {
+          amount: err.amount,
+          symbol: this.$wallet.crypto.symbol,
+        });
+        return;
+      }
+      if (err instanceof errors.SmallAmountError) {
+        this.errors['amount'] = this.$t('Value is too small, minimum {amount} {symbol}', {
+          amount: err.amount,
+          symbol: this.$wallet.crypto.symbol,
+        });
+        return;
+      }
+      if (err instanceof errors.BigAmountError) {
+        this.errors['amount'] = this.$t('Not enough funds on your balance, maximum {amount} {symbol}', {
+          amount: err.amount,
+          symbol: this.$wallet.crypto.symbol,
+        });
+        return;
+      }
+      if (err instanceof ExchangeDisabledError || err instanceof InternalExchangeError) {
+        this.errors['to'] = this.$t('This swap pair is currently unavailable');
+        return;
+      }
+      if (err instanceof errors.MinimumReserveDestinationError) {
+        this.errors['amount'] = this.$t('Value is too small for this destination address, minimum {amount} {symbol}', {
+          amount: err.amount,
+          symbol: this.$wallet.crypto.symbol,
+        });
+        return;
+      }
+      if (err instanceof errors.BigAmountConfirmationPendingError) {
+        // eslint-disable-next-line max-len
+        this.errors['amount'] = this.$t('Some funds are temporarily unavailable. To send this transaction, you will need to wait for your pending transactions to be confirmed first. Available {amount} {symbol}', {
+          amount: err.amount,
+          symbol: this.$wallet.crypto.symbol,
+        });
+        return;
+      }
+      if (err instanceof errors.InsufficientCoinForTransactionFeeError) {
+        this.errors['amount'] = this.$t('Insufficient funds to pay the transaction fee. Required {amount} {symbol}', {
+          amount: err.amount,
+          symbol: this.$wallet.platform.symbol,
+        });
+        return;
+      }
+      if (err instanceof ExchangeAmountError) {
+        this.errors['amount'] = this.$t('Invalid value');
+        return;
+      }
+      console.error(err);
+    },
+  },
+};
+</script>
+
+<template>
+  <MainLayout
+    :title="$t('Swap {symbol}', { symbol: $wallet.crypto.symbol })"
+    :description="subtitle"
+  >
+    <CsFormGroup>
+      <CsFormAmountInput
+        v-model="amount"
+        :label="$t('Amount')"
+        :error="errors['amount']"
+        :decimals="$wallet.crypto.decimals"
+        :symbol="$wallet.crypto.symbol"
+        :factors="$wallet.isFactorsSupported ? $wallet.factors : []"
+        :price="storage.price"
+        :currency="$currency"
+        @update:modelValue="errors['amount'] = undefined"
+      />
+      <CsButton
+        type="secondary"
+        :isLoading="isLoadingMaxAmount"
+        @click="setMaxAmount"
+      >
+        {{ $t('max') }}
+      </CsButton>
+    </CsFormGroup>
+
+    <CsFormGroup class="&__growing-group">
+      <CsFormDropdown
+        :label="$t('To')"
+        :error="errors['to']"
+        :value="to && to.crypto.name"
+        @click="next('target')"
+      >
+        <template #before>
+          <CsCryptoLogo
+            v-if="to"
+            :crypto="to.crypto"
+            :platform="to.platform"
+          />
+        </template>
+      </CsFormDropdown>
+      <div
+        v-if="to && estimation"
+        class="&__info"
+      >
+        <div>
+          <span dir="ltr">{{ estimation.result }} {{ to.crypto.symbol }}</span>
+        </div>
+        <div v-if="amountConverted">
+          <span dir="ltr">
+            {{ $fiatPrecise(amountConverted) }}
+          </span>
+        </div>
+      </div>
+    </CsFormGroup>
+
+    <CsButtonGroup>
+      <CsButton
+        type="primary"
+        :isLoading="isLoading || isEstimating"
+        @click="confirm"
+      >
+        {{ $t('Continue') }}
+      </CsButton>
+    </CsButtonGroup>
+  </MainLayout>
+</template>
+
+<style lang="scss">
+  .#{ $filename } {
+    $self: &;
+
+    &__growing-group {
+      flex-grow: 1;
+    }
+
+    &__info {
+      @include text-md;
+    }
+  }
+</style>

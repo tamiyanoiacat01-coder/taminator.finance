@@ -1,0 +1,843 @@
+/* TAMINATOR ELECTRIC-BLUE SCI-FI THEME (ACTIVE ONLY WHEN .cyberpunk-active IS SET ON <html>) */
+
+$cyber-hex-svg: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='82' viewBox='0 0 48 82'%3E%3Cpath d='M24 0L48 13.7V41L24 54.7 0 41V13.7zM24 54.7V82M48 41L72 54.7M0 41L-24 54.7' fill='none' stroke='%2300D4FF' stroke-opacity='0.075' stroke-width='0.9'/%3E%3C/svg%3E";
+
+/* Smooth fade-back transition when switching OFF */
+html.cyberpunk-powering-down body,
+html.cyberpunk-powering-down .cs-sidebar,
+html.cyberpunk-powering-down .app-layout__content,
+html.cyberpunk-powering-down .auth-step-index__frame,
+html.cyberpunk-powering-down .auth-step-layout__frame,
+html.cyberpunk-powering-down .cs-modal__container,
+html.cyberpunk-powering-down .cs-button {
+  transition:
+    background 0.34s ease,
+    background-color 0.34s ease,
+    border-color 0.34s ease,
+    box-shadow 0.34s ease,
+    color 0.3s ease,
+    border-radius 0.3s ease !important;
+}
+
+html.cyberpunk-active,
+html.cyberpunk-active[data-theme="light"],
+html.cyberpunk-active[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-primary-brand: #00c4ff;
+  --color-primary-brand-d-5: #00aee6;
+  --color-primary-brand-d-10: #0095d9;
+  --color-primary-brand-d-15: #007ec2;
+  --color-primary-button-text: #ffffff;
+  --color-background-brand: transparent;
+
+  --color-primary: #38e4ff;
+  --color-primary-d-10: #00d4ff;
+  --color-primary-d-15: #00aee6;
+  --color-primary-d-25: #0088cc;
+  --color-primary-light: rgba(0, 212, 255, 0.16);
+  --color-primary-light-d-5: rgba(0, 212, 255, 0.24);
+  --color-primary-light-d-7: rgba(0, 212, 255, 0.32);
+
+  --color-secondary: #98d3ff;
+  --color-secondary-light: rgba(8, 32, 88, 0.84);
+  --color-secondary-light-d-5: rgba(14, 46, 120, 0.92);
+  --color-secondary-light-d-7: rgba(18, 56, 140, 0.96);
+  --color-secondary-light-d-10: rgba(24, 68, 160, 0.98);
+
+  --color-danger: #ff4d6d;
+  --color-danger-d-10: #e63958;
+  --color-danger-d-15: #cc2948;
+  --color-danger-light: rgba(255, 77, 109, 0.16);
+  --color-danger-light-d-5: rgba(255, 77, 109, 0.24);
+  --color-danger-light-d-7: rgba(255, 77, 109, 0.32);
+
+  --color-neutral: rgba(0, 212, 255, 0.32);
+  --color-text: #f2f8ff;
+  --color-background: rgba(6, 22, 66, 0.84);
+  --color-divider: rgba(0, 212, 255, 0.26);
+  --color-modal-background: #071d56;
+  --color-modal-overlay: rgba(4, 14, 46, 0.72);
+
+  body {
+    background-color: #0a2a6b;
+    color: var(--color-text);
+    font-family: 'Rajdhani', system-ui, 'Segoe UI', Roboto, sans-serif;
+    transition: background-color 0.32s ease, color 0.28s ease;
+  }
+
+  /* Thin custom electric-blue scrollbar */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 212, 255, 0.62) rgba(4, 15, 48, 0.8);
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: rgba(4, 15, 48, 0.75);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #00d4ff 0%, #1e6bff 100%);
+    border-radius: 9999px;
+    box-shadow: 0 0 8px rgba(0, 212, 255, 0.55);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #7ef2ff 0%, #00d4ff 100%);
+  }
+
+  option {
+    background-color: #061848;
+    color: #f2f8ff;
+  }
+
+  /* Futuristic Orbitron headings & uppercase letter-spaced labels */
+  .cs-navbar__title,
+  .cs-modal__title,
+  .auth-step-index__wordmark-text,
+  .cs-list-items__title,
+  .cs-crypto-list__header {
+    font-family: 'Orbitron', 'Rajdhani', sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: #f4fbff;
+    text-shadow: 0 0 12px rgba(0, 212, 255, 0.52);
+  }
+
+  .auth-step-index__wordmark-text {
+    color: #82f0ff;
+    text-shadow: 0 0 18px rgba(0, 212, 255, 0.8), 0 0 36px rgba(30, 107, 255, 0.65);
+  }
+
+  .cs-form-element__label,
+  .cs-sidebar__portfolio-label,
+  .crypto-index-balance__header,
+  .cs-dapp-confirm-modal__label,
+  .cs-dapp-confirm-modal__hero-subtitle {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: #9be7ff;
+  }
+
+  /* Glowing tabular numeric readouts */
+  .cs-sidebar__portfolio-amount,
+  .cs-form-amount-input__amount,
+  .cs-amount-input,
+  .cs-crypto-list__title:nth-child(2),
+  .cs-crypto-list__subtitle:nth-child(2),
+  .crypto-index-balance__amount,
+  .crypto-index-balance__fiat,
+  .crypto-index-price__price,
+  .history-view__amount,
+  .history-view__detail-amount,
+  .history-view__fiat,
+  .history-view__detail-fiat {
+    font-family: 'Share Tech Mono', 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cs-sidebar__portfolio-amount,
+  .crypto-index-balance__amount,
+  .crypto-index-price__price,
+  .history-view__detail-amount {
+    text-shadow: 0 0 14px rgba(0, 212, 255, 0.42);
+  }
+
+  /* Gains & losses with semantic neon glow */
+  .cs-sidebar__portfolio-change--positive,
+  .cs-crypto-list__change--positive,
+  .crypto-index-price__change--positive,
+  .history-view__amount--positive {
+    color: #22ff9a;
+    text-shadow: 0 0 10px rgba(34, 255, 154, 0.45);
+
+    svg [stroke] {
+      stroke: #22ff9a;
+    }
+
+    svg [fill] {
+      fill: #22ff9a;
+    }
+  }
+
+  .cs-sidebar__portfolio-change--negative,
+  .cs-crypto-list__change--negative,
+  .crypto-index-price__change--negative,
+  .history-view__amount--negative,
+  .history-view__detail-status--danger {
+    color: #ff4d6d;
+    text-shadow: 0 0 10px rgba(255, 77, 109, 0.45);
+
+    svg [stroke] {
+      stroke: #ff4d6d;
+    }
+
+    svg [fill] {
+      fill: #ff4d6d;
+    }
+  }
+
+  /* Beveled angled-corner glass panels with hex texture & top-edge glowing nodes */
+  .cs-sidebar,
+  .app-layout__content,
+  .auth-step-layout__frame {
+    background-color: rgba(5, 19, 58, 0.56);
+    background-image:
+      radial-gradient(circle at 18px 8px, #8cf2ff 0 2px, transparent 3px),
+      radial-gradient(circle at calc(100% - 18px) 8px, #8cf2ff 0 2px, transparent 3px),
+      linear-gradient(90deg, transparent 28px, rgba(0, 212, 255, 0.65) 36%, rgba(140, 242, 255, 0.85) 50%, rgba(0, 212, 255, 0.65) 64%, transparent calc(100% - 28px)),
+      url('#{$cyber-hex-svg}'),
+      linear-gradient(168deg, rgba(10, 38, 108, 0.52) 0%, rgba(4, 15, 48, 0.66) 100%);
+    background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+    background-size: auto, auto, 100% 2px, 48px 82px, 100% 100%;
+    background-position: 0 0, 0 0, 0 0, 0 0, 0 0;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(0, 212, 255, 0.56);
+    border-radius: 14px 3px 14px 3px;
+    box-shadow:
+      0 0 32px rgba(0, 212, 255, 0.24),
+      0 0 64px rgba(30, 107, 255, 0.18),
+      inset 0 1px 0 rgba(168, 246, 255, 0.42);
+    transition:
+      background 0.34s ease,
+      border-color 0.3s ease,
+      box-shadow 0.3s ease,
+      border-radius 0.3s ease;
+  }
+
+  .app-layout__content:has(.home-view--cyberpunk) {
+    background-color: rgba(4, 15, 48, 0.32);
+    background-image:
+      radial-gradient(circle at 18px 8px, #8cf2ff 0 2px, transparent 3px),
+      radial-gradient(circle at calc(100% - 18px) 8px, #8cf2ff 0 2px, transparent 3px),
+      linear-gradient(90deg, transparent 28px, rgba(0, 212, 255, 0.72) 36%, rgba(168, 246, 255, 0.92) 50%, rgba(0, 212, 255, 0.72) 64%, transparent calc(100% - 28px)),
+      linear-gradient(168deg, rgba(10, 38, 108, 0.28) 0%, rgba(4, 15, 48, 0.42) 100%);
+    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+    background-size: auto, auto, 100% 2px, 100% 100%;
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+  }
+
+  .cs-modal__container {
+    background-color: rgba(6, 23, 70, 0.92);
+    background-image:
+      radial-gradient(circle at 18px 8px, #8cf2ff 0 2px, transparent 3px),
+      radial-gradient(circle at calc(100% - 18px) 8px, #8cf2ff 0 2px, transparent 3px),
+      linear-gradient(90deg, transparent 28px, rgba(0, 212, 255, 0.65) 36%, rgba(140, 242, 255, 0.85) 50%, rgba(0, 212, 255, 0.65) 64%, transparent calc(100% - 28px)),
+      url('#{$cyber-hex-svg}'),
+      linear-gradient(168deg, rgba(11, 42, 114, 0.9) 0%, rgba(5, 18, 56, 0.95) 100%);
+    background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+    background-size: auto, auto, 100% 2px, 48px 82px, 100% 100%;
+    background-position: 0 0, 0 0, 0 0, 0 0, 0 0;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(0, 212, 255, 0.56);
+    border-radius: 14px 3px 14px 3px;
+    box-shadow:
+      0 0 32px rgba(0, 212, 255, 0.24),
+      0 0 64px rgba(30, 107, 255, 0.18),
+      inset 0 1px 0 rgba(168, 246, 255, 0.42);
+    transition:
+      background 0.34s ease,
+      border-color 0.3s ease,
+      box-shadow 0.3s ease,
+      border-radius 0.3s ease;
+  }
+
+  .auth-step-layout__frame {
+    @media (min-width: 768px) {
+      max-width: 34rem;
+      margin: auto;
+      padding-top: var(--spacing-xl);
+      padding-bottom: var(--spacing-xl);
+    }
+  }
+
+  .cs-sidebar__nav-actions {
+    background: rgba(4, 15, 48, 0.94);
+    border-top: 1px solid rgba(0, 212, 255, 0.34);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  /* Bottom navigation tabs morph cleanly */
+  .cs-sidebar__nav-btn {
+    border-radius: 10px 3px 10px 3px;
+    padding: 0.35rem 0.25rem;
+    transition: background 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease, transform 0.2s ease;
+
+    &--active {
+      color: #8cf2ff;
+      background: linear-gradient(180deg, rgba(0, 212, 255, 0.22) 0%, rgba(30, 107, 255, 0.14) 100%);
+      box-shadow: inset 0 2px 0 #00d4ff, 0 0 16px rgba(0, 212, 255, 0.25);
+
+      .cs-button__circle {
+        background: linear-gradient(135deg, rgba(0, 212, 255, 0.34), rgba(30, 107, 255, 0.34));
+        border-color: #7ef2ff;
+        border-radius: 34%;
+        box-shadow: 0 0 20px rgba(0, 212, 255, 0.6);
+      }
+
+      svg [stroke] {
+        stroke: #8cf2ff;
+      }
+
+      svg [fill] {
+        fill: #8cf2ff;
+      }
+    }
+  }
+
+  /* Welcome / Auth screen floating console */
+  .auth-step-index {
+    background: transparent !important;
+
+    &__logo {
+      filter: drop-shadow(0 0 20px rgba(0, 212, 255, 0.55));
+    }
+
+    &__frame {
+      flex-grow: 0;
+      width: 100%;
+      max-width: 28rem;
+      margin: auto;
+      padding: var(--spacing-3xl) var(--spacing-xl);
+      border-radius: 16px 3px 16px 3px;
+      background-color: rgba(6, 23, 70, 0.85);
+      background-image:
+        radial-gradient(circle at 18px 8px, #8cf2ff 0 2px, transparent 3px),
+        radial-gradient(circle at calc(100% - 18px) 8px, #8cf2ff 0 2px, transparent 3px),
+        linear-gradient(90deg, transparent 28px, rgba(0, 212, 255, 0.72) 50%, transparent calc(100% - 28px)),
+        url('#{$cyber-hex-svg}'),
+        linear-gradient(168deg, rgba(11, 42, 114, 0.84) 0%, rgba(5, 18, 56, 0.91) 100%);
+      background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+      background-size: auto, auto, 100% 2px, 48px 82px, 100% 100%;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(0, 212, 255, 0.58);
+      box-shadow:
+        0 0 38px rgba(0, 212, 255, 0.28),
+        0 0 74px rgba(30, 107, 255, 0.22),
+        inset 0 1px 0 rgba(168, 246, 255, 0.45);
+
+      @media (min-width: 768px) {
+        padding: var(--spacing-4xl) var(--spacing-2xl);
+      }
+    }
+  }
+
+  /* Morphing buttons across the entire app */
+  .cs-button {
+    position: relative;
+    overflow: hidden;
+    border-radius: 11px 3px 11px 3px;
+    transition:
+      transform 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+      border-radius 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.26s ease,
+      background 0.28s ease,
+      color 0.22s ease,
+      filter 0.22s ease;
+
+    .cs-button__ripple {
+      display: block;
+      position: absolute;
+      left: var(--ripple-x, 50%);
+      top: var(--ripple-y, 50%);
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(168, 246, 255, 0.72) 0%, rgba(0, 212, 255, 0.28) 55%, transparent 75%);
+      transform: translate(-50%, -50%) scale(0);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    &--rippling .cs-button__ripple {
+      animation: cyberpunk-btn-ripple 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .cs-button__processing {
+      display: inline-block;
+      font-family: 'Orbitron', 'Share Tech Mono', monospace;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    &:disabled {
+      opacity: 0.38;
+      filter: saturate(0.25) brightness(0.8);
+      box-shadow: none !important;
+      border-color: rgba(100, 140, 190, 0.28) !important;
+    }
+
+    &--primary {
+      background: linear-gradient(135deg, #00c8ff 0%, #1e6bff 54%, #00a2ff 100%);
+      background-size: 160% 160%;
+      color: #ffffff;
+      font-family: 'Orbitron', 'Rajdhani', sans-serif;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border: 1px solid rgba(138, 238, 255, 0.88);
+      text-shadow: 0 1px 3px rgba(2, 12, 42, 0.65);
+      box-shadow:
+        0 0 20px rgba(0, 200, 255, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.42);
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.36) 50%, transparent 78%);
+        transform: translateX(-130%);
+        transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1);
+        pointer-events: none;
+      }
+
+      &:hover:not(:disabled) {
+        background-position: 100% 0%;
+        background-image: linear-gradient(135deg, #2ee0ff 0%, #2478ff 45%, #00d4ff 100%);
+        border-radius: 3px 13px 3px 13px;
+        border-color: #d6fbff;
+        transform: translateY(-2px);
+        box-shadow:
+          0 0 28px rgba(0, 212, 255, 0.8),
+          0 0 46px rgba(30, 107, 255, 0.45),
+          inset 0 0 12px rgba(255, 255, 255, 0.28);
+
+        &::after {
+          transform: translateX(130%);
+        }
+      }
+
+      &:active:not(:disabled) {
+        transform: scale(0.965);
+        box-shadow:
+          0 0 36px rgba(0, 212, 255, 0.95),
+          inset 0 0 14px rgba(255, 255, 255, 0.45);
+      }
+    }
+
+    &--secondary {
+      background: linear-gradient(155deg, rgba(11, 38, 104, 0.9) 0%, rgba(6, 22, 68, 0.94) 100%);
+      color: #edf7ff;
+      border: 1px solid rgba(0, 212, 255, 0.45);
+      box-shadow: 0 0 12px rgba(0, 212, 255, 0.14);
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(115deg, transparent 25%, rgba(0, 212, 255, 0.22) 50%, transparent 75%);
+        transform: translateX(-130%);
+        transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1);
+        pointer-events: none;
+      }
+
+      &:hover:not(:disabled) {
+        background: linear-gradient(155deg, rgba(16, 56, 146, 0.95) 0%, rgba(9, 34, 96, 0.98) 100%);
+        border-radius: 3px 12px 3px 12px;
+        border-color: #00d4ff;
+        transform: translateY(-1px);
+        box-shadow:
+          0 0 20px rgba(0, 212, 255, 0.44),
+          inset 0 0 10px rgba(0, 212, 255, 0.16);
+
+        &::after {
+          transform: translateX(130%);
+        }
+      }
+
+      &:active:not(:disabled) {
+        transform: scale(0.965);
+      }
+    }
+
+    &--primary-light {
+      background: rgba(0, 212, 255, 0.16);
+      color: #8cf2ff;
+      border: 1px solid rgba(0, 212, 255, 0.5);
+
+      &:hover:not(:disabled) {
+        background: rgba(0, 212, 255, 0.28);
+        border-radius: 3px 12px 3px 12px;
+        border-color: #7ef2ff;
+        transform: translateY(-1px);
+        box-shadow: 0 0 18px rgba(0, 212, 255, 0.42);
+      }
+
+      &:active:not(:disabled) {
+        transform: scale(0.965);
+      }
+    }
+
+    &--danger-light {
+      background: rgba(255, 77, 109, 0.16);
+      color: #ff859d;
+      border: 1px solid rgba(255, 77, 109, 0.5);
+
+      &:hover:not(:disabled) {
+        background: rgba(255, 77, 109, 0.28);
+        border-radius: 3px 12px 3px 12px;
+        border-color: #ff4d6d;
+        box-shadow: 0 0 18px rgba(255, 77, 109, 0.42);
+      }
+
+      &:active:not(:disabled) {
+        animation: shake-x 0.38s ease;
+      }
+    }
+
+    &--primary-link {
+      color: #6ceeff;
+      text-shadow: 0 0 10px rgba(0, 212, 255, 0.4);
+
+      &:hover:not(:disabled) {
+        color: #bcf8ff;
+        text-shadow: 0 0 16px rgba(0, 212, 255, 0.8);
+      }
+
+      &:active:not(:disabled) {
+        transform: scale(0.975);
+      }
+    }
+
+    &--base:hover:not(:disabled) {
+      background: rgba(0, 212, 255, 0.16);
+      box-shadow: 0 0 14px rgba(0, 212, 255, 0.3);
+    }
+
+    &--loading {
+      border-radius: 9999px !important;
+      border-color: #8cf2ff !important;
+      box-shadow: 0 0 22px rgba(0, 212, 255, 0.65) !important;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        border-radius: inherit;
+        padding: 2px;
+        background: conic-gradient(from 0deg, transparent 0deg, #00d4ff 90deg, #ffffff 130deg, transparent 180deg);
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        animation: cyberpunk-border-orbit 1.1s linear infinite;
+        pointer-events: none;
+      }
+    }
+
+    &--circle {
+      border-radius: 10px;
+      overflow: visible;
+    }
+
+    &__circle {
+      background: linear-gradient(155deg, rgba(10, 38, 104, 0.92), rgba(5, 20, 62, 0.96));
+      border: 1px solid rgba(0, 212, 255, 0.5);
+      box-shadow: 0 0 14px rgba(0, 212, 255, 0.2);
+      transition:
+        transform 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+        border-radius 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 0.24s ease,
+        box-shadow 0.24s ease,
+        background 0.24s ease;
+    }
+
+    &--circle:hover:not(:disabled) .cs-button__circle {
+      background: linear-gradient(135deg, rgba(0, 212, 255, 0.28), rgba(30, 107, 255, 0.34));
+      border-color: #7ef2ff;
+      border-radius: 32%;
+      box-shadow: 0 0 22px rgba(0, 212, 255, 0.58);
+      transform: translateY(-2px);
+    }
+
+    &--circle:active:not(:disabled) .cs-button__circle {
+      transform: scale(0.94);
+    }
+  }
+
+  /* Rotate action / swap / refresh icons smoothly on press */
+  .cs-refresh-button:active svg,
+  .crypto-index-actions .cs-button:active .cs-button__circle svg {
+    transform: rotate(180deg);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .cs-refresh-button svg,
+  .crypto-index-actions .cs-button__circle svg {
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Segmented controls (History filters & Price chart periods) */
+  .history-view__filters {
+    padding: 0.25rem;
+    background: rgba(3, 12, 38, 0.88);
+    border: 1px solid rgba(0, 212, 255, 0.36);
+    border-radius: 12px 3px 12px 3px;
+    gap: 0.25rem;
+  }
+
+  .history-view__filter {
+    border-radius: 9px 2px 9px 2px;
+    background: transparent;
+    color: #98d3ff;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    transition:
+      background 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+      color 0.22s ease,
+      box-shadow 0.28s ease,
+      border-radius 0.26s ease,
+      transform 0.2s ease;
+
+    &:hover:not(.history-view__filter--active) {
+      background: rgba(0, 212, 255, 0.14);
+      color: #ffffff;
+    }
+
+    &--active {
+      background: linear-gradient(135deg, #00c4ff 0%, #1e6bff 100%);
+      color: #ffffff;
+      border-radius: 3px 10px 3px 10px;
+      box-shadow: 0 0 16px rgba(0, 212, 255, 0.55);
+    }
+  }
+
+  .cs-price-chart-periods {
+    padding: 0.25rem !important;
+    margin: 0 var(--spacing-xl);
+    background: rgba(3, 12, 38, 0.86);
+    border: 1px solid rgba(0, 212, 255, 0.32);
+    border-radius: 12px 3px 12px 3px;
+    gap: 0.2rem;
+  }
+
+  .cs-price-chart-periods__button {
+    font-family: 'Share Tech Mono', monospace;
+    color: #98d3ff;
+    border-radius: 8px 2px 8px 2px;
+    transition: background 0.28s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s ease, box-shadow 0.28s ease, border-radius 0.26s ease;
+
+    &:hover {
+      background: rgba(0, 212, 255, 0.14);
+      color: #ffffff;
+    }
+  }
+
+  .cs-price-chart-periods__input:checked ~ .cs-price-chart-periods__button {
+    background: linear-gradient(135deg, #00c4ff 0%, #1e6bff 100%) !important;
+    color: #ffffff;
+    border-radius: 3px 9px 3px 9px;
+    box-shadow: 0 0 14px rgba(0, 212, 255, 0.52);
+  }
+
+  /* Morphing native switch controls */
+  .cs-switch__slider {
+    background: rgba(4, 16, 50, 0.92);
+    border: 1px solid rgba(0, 212, 255, 0.42);
+    transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+
+    &::before {
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease, background 0.28s ease;
+    }
+
+    &:checked {
+      background: linear-gradient(90deg, #1e6bff, #00d4ff);
+      border-color: #8cf2ff;
+      box-shadow: 0 0 14px rgba(0, 212, 255, 0.55);
+
+      &::before {
+        background: #ffffff;
+        box-shadow: 0 0 10px #7ef2ff;
+      }
+    }
+  }
+
+  /* Dark navy input boxes & readout containers (high contrast against electric blue) */
+  .cs-form-element__box,
+  .cs-form-element__boxes > div,
+  .browser-view__chain-select,
+  .browser-view__notice,
+  .cs-dapp-confirm-modal__site-box,
+  .cs-dapp-confirm-modal__tx-box,
+  .cs-dapp-confirm-modal__message-box {
+    background-color: rgba(3, 11, 34, 0.92);
+    border: 1px solid rgba(0, 212, 255, 0.38);
+    border-radius: 10px 3px 10px 3px;
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55);
+    transition: border-color 0.22s ease, box-shadow 0.24s ease, background-color 0.22s ease;
+  }
+
+  .cs-form-element--writable .cs-form-element__box:focus-within,
+  .cs-form-element--writable .cs-form-element__boxes > div:focus-within,
+  .browser-view__chain-select:focus {
+    background-color: rgba(5, 19, 54, 0.96);
+    border-color: #00d4ff;
+    box-shadow:
+      0 0 18px rgba(0, 212, 255, 0.34),
+      inset 0 1px 6px rgba(0, 212, 255, 0.18);
+  }
+
+  .cs-form-element--has-error .cs-form-element__box,
+  .cs-form-element--has-error .cs-form-element__boxes > div {
+    border-color: #ff4d6d !important;
+    background-color: rgba(46, 10, 32, 0.86) !important;
+    box-shadow: 0 0 16px rgba(255, 77, 109, 0.35);
+    animation: shake-x 0.36s ease;
+  }
+
+  /* Crypto list, History rows, and Settings items */
+  .cs-crypto-list__item,
+  .history-view__row,
+  .cs-list-item--clickable {
+    border: 1px solid transparent;
+    border-radius: 10px 3px 10px 3px;
+    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+
+    &:hover,
+    &--selected {
+      background-color: rgba(0, 212, 255, 0.14);
+      border-color: rgba(0, 212, 255, 0.44);
+      box-shadow: 0 0 16px rgba(0, 212, 255, 0.18);
+    }
+  }
+
+  .cs-dapp-confirm-modal__hero {
+    background: linear-gradient(135deg, rgba(0, 212, 255, 0.18), rgba(30, 107, 255, 0.16));
+    border: 1px solid rgba(0, 212, 255, 0.45);
+    border-radius: 12px 3px 12px 3px;
+  }
+
+  .cs-dapp-confirm-modal__hero-verified {
+    background: rgba(34, 255, 154, 0.15);
+    border-color: rgba(34, 255, 154, 0.48);
+    color: #22ff9a;
+    box-shadow: 0 0 12px rgba(34, 255, 154, 0.28);
+  }
+
+  /* Transaction status badges */
+  .cs-transaction-status__icon--success {
+    background-color: rgba(34, 255, 154, 0.16);
+    box-shadow: 0 0 28px rgba(34, 255, 154, 0.4);
+
+    path {
+      stroke: #22ff9a;
+    }
+  }
+
+  .cs-transaction-status__icon--failed {
+    background-color: rgba(255, 77, 109, 0.16);
+    box-shadow: 0 0 28px rgba(255, 77, 109, 0.42);
+  }
+
+  /* PIN keypad dots */
+  .cs-pin__dot {
+    border: 1px solid rgba(0, 212, 255, 0.42);
+    background-color: rgba(0, 212, 255, 0.16);
+
+    &--active {
+      background-color: #00d4ff;
+      border-color: #b8f6ff;
+      box-shadow: 0 0 14px #00d4ff;
+    }
+  }
+}
+
+/* Staggered power-up sequence when toggling ON */
+html.cyberpunk-booting {
+  .cs-sidebar {
+    animation: cyberpunk-panel-boot 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .app-layout__content,
+  .auth-step-layout__frame,
+  .auth-step-index__frame {
+    animation: cyberpunk-panel-boot 0.46s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+  }
+
+  .cs-modal__container,
+  .cs-crypto-list__item,
+  .crypto-index-actions {
+    animation: cyberpunk-panel-boot 0.44s cubic-bezier(0.16, 1, 0.3, 1) 0.22s both;
+  }
+}
+
+@keyframes cyberpunk-panel-boot {
+  0% {
+    opacity: 0.45;
+    transform: translateY(6px) scale(0.988);
+    filter: brightness(0.7);
+  }
+  55% {
+    opacity: 1;
+    filter: brightness(1.16);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes cyberpunk-btn-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(18);
+    opacity: 0;
+  }
+}
+
+@keyframes cyberpunk-border-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.cyberpunk-powering-down body,
+  html.cyberpunk-powering-down .cs-sidebar,
+  html.cyberpunk-powering-down .app-layout__content,
+  html.cyberpunk-powering-down .auth-step-index__frame,
+  html.cyberpunk-powering-down .auth-step-layout__frame,
+  html.cyberpunk-powering-down .cs-modal__container,
+  html.cyberpunk-powering-down .cs-button,
+  html.cyberpunk-active .cs-button,
+  html.cyberpunk-active .cs-button::before,
+  html.cyberpunk-active .cs-button::after,
+  html.cyberpunk-active .cs-button__ripple,
+  html.cyberpunk-active .cs-button__circle,
+  html.cyberpunk-active .cs-switch__slider,
+  html.cyberpunk-active .cs-switch__slider::before,
+  html.cyberpunk-active .history-view__filter,
+  html.cyberpunk-active .cs-price-chart-periods__button,
+  html.cyberpunk-booting .cs-sidebar,
+  html.cyberpunk-booting .app-layout__content,
+  html.cyberpunk-booting .auth-step-layout__frame,
+  html.cyberpunk-booting .auth-step-index__frame,
+  html.cyberpunk-booting .cs-modal__container,
+  html.cyberpunk-booting .cs-crypto-list__item,
+  html.cyberpunk-booting .crypto-index-actions {
+    transition: none !important;
+    animation: none !important;
+  }
+}
