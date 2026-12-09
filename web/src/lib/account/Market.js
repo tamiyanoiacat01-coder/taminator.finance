@@ -16,6 +16,7 @@ export default class Market {
   #cryptoDB;
   #priceAPI;
   #cryptoIds = [];
+  #cryptosById = new Map();
 
   constructor({ cryptoDB, request, account }) {
     if (!cryptoDB) {
@@ -26,6 +27,7 @@ export default class Market {
   }
 
   async init({ cryptos, currency }) {
+    this.#cryptosById = new Map(cryptos.filter((c) => c?._id).map((c) => [c._id, c]));
     this.#cryptoIds = [...new Set(cryptos
       .filter((crypto) => crypto.coingecko?.id || crypto.address)
       .map((crypto) => crypto._id)
@@ -42,7 +44,7 @@ export default class Market {
   }
 
   async getMarket(id, currency) {
-    const crypto = this.#cryptoDB.get(id);
+    const crypto = this.#cryptoDB.get(id) || this.#cryptosById.get(id);
     if (!crypto || (!crypto.coingecko?.id && !crypto.address)) return;
     if (!currencies.includes(currency)) return;
     if (!this.#cryptoIds.includes(crypto._id)) {
@@ -64,7 +66,7 @@ export default class Market {
   }
 
   async getChartData(id, period, currency) {
-    const crypto = this.#cryptoDB.get(id);
+    const crypto = this.#cryptoDB.get(id) || this.#cryptosById.get(id);
     if (!crypto || (!crypto.coingecko?.id && !crypto.address)) {
       return [];
     }

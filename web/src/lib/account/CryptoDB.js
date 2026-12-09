@@ -4,7 +4,8 @@ import femver from '@suchipi/femver';
 
 export default class CryptoDB {
   #request;
-  #db;
+  #db = [];
+  #custom = new Map();
   #platforms = new Map();
   #new = [];
   #popular = [];
@@ -85,8 +86,35 @@ export default class CryptoDB {
     this.#popular.sort((a, b) => a.meta.popular - b.meta.popular);
   }
 
+  upsert(crypto) {
+    if (!crypto?._id) return crypto;
+    const existing = this.#db.find((item) => item._id === crypto._id);
+    if (existing) return existing;
+    const normalized = deepFreeze({
+      ...crypto,
+      supported: this.#isSupported(crypto),
+      meta: crypto.meta && typeof crypto.meta === 'object' ? crypto.meta : {},
+    });
+    this.#custom.set(normalized._id, normalized);
+    return normalized;
+  }
+
+  async searchTokens(query, platform = '') {
+    const q = String(query || '').trim();
+    if (q.length < 2) return [];
+    const res = await this.#request({
+      url: 'api/v1/tokens/search',
+      method: 'get',
+      params: {
+        q,
+        ...(platform ? { platform } : {}),
+      },
+    });
+    return Array.isArray(res) ? res : [];
+  }
+
   get(id) {
-    return this.#db.find((item) => item._id === id);
+    return this.#db.find((item) => item._id === id) || this.#custom.get(id);
   }
 
   platform(platform) {
@@ -104,7 +132,14 @@ export default class CryptoDB {
   }
 
   getTokenByAddress(platform, address) {
-    return this.#db
+    const inDb = this.#db
       .find((item) => item.type === 'token' && item.platform === platform && item.address === address);
+    if (inDb) return inDb;
+    for (const item of this.#custom.values()) {
+      if (item.type === 'token' && item.platform === platform && item.address === address) {
+        return item;
+      }
+    }
+    return undefined;
   }
 }

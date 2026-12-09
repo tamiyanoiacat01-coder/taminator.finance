@@ -401,6 +401,11 @@ export default class Account extends EventEmitter {
       cryptoDB: this.#cryptoDB,
     });
     await this.#details.init();
+    for (const crypto of this.#details.getSupportedCryptos()) {
+      if (crypto.custom) {
+        this.#cryptoDB.upsert(crypto);
+      }
+    }
     const detailsKey = this.#clientStorage.getDetailsKey();
     const serverUserInfo = this.#details.get('userInfo') || { username: '', email: '' };
     const localUserInfo = this.#clientStorage.getUserInfo(detailsKey);
@@ -572,18 +577,19 @@ export default class Account extends EventEmitter {
   }
 
   async getCustomTokenInfo(platform, address = '') {
+    address = String(address || '').trim();
     if (EVM_FAMILY.includes(platform)) {
       address = address.toLowerCase();
     }
     const token = this.#cryptoDB.getTokenByAddress(platform, address);
-    if (token) return token;
+    if (token && token.decimals !== undefined) return token;
     const Wallet = await loadWalletModule(platform);
     const info = await this.request({
       baseURL: this.#getApiNode(platform),
-      url: Wallet.tokenApiUrl(address),
+      url: Wallet.tokenApiUrl(encodeURIComponent(address)),
     });
     if (info?.name && info?.symbol && info?.decimals !== undefined) {
-      return {
+      return this.#cryptoDB.upsert({
         _id: `${address}@${platform}`,
         platform,
         type: 'token',
@@ -591,8 +597,9 @@ export default class Account extends EventEmitter {
         symbol: info.symbol,
         address,
         decimals: parseInt(info.decimals, 10),
+        ...(info.logo ? { logo: info.logo } : {}),
         custom: true,
-      };
+      });
     } else {
       throw new errors.AddressError(`Invalid contract address ${address}`);
     }
@@ -662,6 +669,9 @@ export default class Account extends EventEmitter {
   }
 
   async addWallet(crypto, walletSeed) {
+    if (crypto?.custom) {
+      crypto = this.#cryptoDB.upsert(crypto);
+    }
     if (this.#details.hasCrypto(crypto)) {
       throw new CryptoAlreadyAddedError(crypto._id);
     }

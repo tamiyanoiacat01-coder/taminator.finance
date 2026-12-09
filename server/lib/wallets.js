@@ -155,11 +155,14 @@ async function pinVerify(device, pinHash, type) {
   }
 }
 
-async function platformOptions(device, type) {
+async function platformOptions(device, type, req) {
   if (device.authenticator && device.authenticator.credentialID) {
+    const { rpID } = getWebAuthnConfig(req, EXPECTED_ORIGINS, RP_ID);
     const options = await generateAuthenticationOptions({
       challenge: generateChallenge(),
       allowCredentials: [mapAuthenticator(device.authenticator)],
+      rpID: device.authenticator.rpID || rpID,
+      userVerification: 'preferred',
     });
     await _setChallenge(device, options.challenge, type, 'platform');
     return options;
@@ -169,19 +172,35 @@ async function platformOptions(device, type) {
 }
 
 async function platformVerify(device, body, type, req) {
+  if (!device.authenticator || !device.authenticator.credentialID || !device.authenticator.credentialPublicKey) {
+    throw createError(400, 'No authenticator');
+  }
+  const expectedChallenge = device.challenges?.[`${type}_platform`];
+  if (!expectedChallenge) {
+    throw createError(400, 'Authentication challenge expired');
+  }
   const { rpID, expectedOrigins } = getWebAuthnConfig(req, EXPECTED_ORIGINS, RP_ID);
-  const { verified, authenticationInfo } = await verifyAuthenticationResponse({
-    response: body,
-    requireUserVerification: false,
-    expectedChallenge: device.challenges[`${type}_platform`],
-    expectedOrigin: expectedOrigins,
-    expectedRPID: rpID,
-    authenticator: {
-      ...device.authenticator,
-      credentialPublicKey: Buffer.from(device.authenticator.credentialPublicKey, 'base64url'),
-      credentialID: Buffer.from(device.authenticator.credentialID, 'base64url'),
-    },
-  });
+  const expectedRPID = device.authenticator.rpID
+    ? [...new Set([rpID, device.authenticator.rpID])]
+    : rpID;
+  let verification;
+  try {
+    verification = await verifyAuthenticationResponse({
+      response: body,
+      requireUserVerification: false,
+      expectedChallenge,
+      expectedOrigin: expectedOrigins,
+      expectedRPID,
+      authenticator: {
+        ...device.authenticator,
+        credentialPublicKey: Buffer.from(device.authenticator.credentialPublicKey, 'base64url'),
+        credentialID: Buffer.from(device.authenticator.credentialID, 'base64url'),
+      },
+    });
+  } catch (err) {
+    throw createError(400, err.message || 'Authentication response not verified');
+  }
+  const { verified, authenticationInfo } = verification;
   if (!verified) {
     await _unsuccessfulAuth(device, type, 'platform');
   }
@@ -209,12 +228,15 @@ async function platformVerify(device, body, type, req) {
 }
 
 // TODO: need to test
-async function crossplatformOptions(device, type) {
+async function crossplatformOptions(device, type, req) {
   const { wallet } = device;
   if (wallet.authenticators && wallet.authenticators.length > 0) {
+    const { rpID } = getWebAuthnConfig(req, EXPECTED_ORIGINS, RP_ID);
     const options = await generateAuthenticationOptions({
       challenge: generateChallenge(),
       allowCredentials: wallet.authenticators.map(mapAuthenticator),
+      rpID,
+      userVerification: 'preferred',
     });
     await _setChallenge(device, options.challenge, type, 'crossplatform');
     return options;
@@ -233,19 +255,32 @@ async function crossplatformVerify(device, body, type, req) {
   if (!authenticator) {
     throw createError(400, 'Incorrect authenticator');
   }
+  const expectedChallenge = device.challenges?.[`${type}_crossplatform`];
+  if (!expectedChallenge) {
+    throw createError(400, 'Authentication challenge expired');
+  }
   const { rpID, expectedOrigins } = getWebAuthnConfig(req, EXPECTED_ORIGINS, RP_ID);
-  const { verified, authenticationInfo } = await verifyAuthenticationResponse({
-    response: body,
-    requireUserVerification: false, // ?
-    expectedChallenge: device.challenges[`${type}_crossplatform`],
-    expectedOrigin: expectedOrigins,
-    expectedRPID: rpID,
-    authenticator: {
-      ...authenticator,
-      credentialPublicKey: Buffer.from(authenticator.credentialPublicKey, 'base64url'),
-      credentialID: Buffer.from(authenticator.credentialID, 'base64url'),
-    },
-  });
+  const expectedRPID = authenticator.rpID
+    ? [...new Set([rpID, authenticator.rpID])]
+    : rpID;
+  let verification;
+  try {
+    verification = await verifyAuthenticationResponse({
+      response: body,
+      requireUserVerification: false, // ?
+      expectedChallenge,
+      expectedOrigin: expectedOrigins,
+      expectedRPID,
+      authenticator: {
+        ...authenticator,
+        credentialPublicKey: Buffer.from(authenticator.credentialPublicKey, 'base64url'),
+        credentialID: Buffer.from(authenticator.credentialID, 'base64url'),
+      },
+    });
+  } catch (err) {
+    throw createError(400, err.message || 'Authentication response not verified');
+  }
+  const { verified, authenticationInfo } = verification;
 
   if (!verified) {
     await _unsuccessfulAuth(device, type, 'crossplatform');
@@ -291,6 +326,7 @@ async function platformRegistrationOptions(device, req) {
     supportedAlgorithmIDs: fidoAlgorithmIDs,
     authenticatorSelection: {
       authenticatorAttachment: 'platform',
+      residentKey: 'preferred',
       userVerification: 'preferred',
     },
   });
@@ -300,14 +336,24 @@ async function platformRegistrationOptions(device, req) {
 }
 
 async function platformRegistrationVerify(device, body, req) {
+  const expectedChallenge = device.challenges?.['registration_platform'];
+  if (!expectedChallenge) {
+    throw createError(400, 'Registration challenge expired');
+  }
   const { rpID, expectedOrigins } = getWebAuthnConfig(req, EXPECTED_ORIGINS, RP_ID);
-  const { verified, registrationInfo } = await verifyRegistrationResponse({
-    response: body,
-    requireUserVerification: false,
-    expectedChallenge: device.challenges['registration_platform'],
-    expectedOrigin: expectedOrigins,
-    expectedRPID: rpID,
-  });
+  let verification;
+  try {
+    verification = await verifyRegistrationResponse({
+      response: body,
+      requireUserVerification: false,
+      expectedChallenge,
+      expectedOrigin: expectedOrigins,
+      expectedRPID: rpID,
+    });
+  } catch (err) {
+    throw createError(400, err.message || 'Registration response not verified');
+  }
+  const { verified, registrationInfo } = verification;
   if (!verified) {
     throw createError(400, 'Registration response not verified');
   }
@@ -321,7 +367,8 @@ async function platformRegistrationVerify(device, body, req) {
         credentialID: Buffer.from(registrationInfo.credentialID).toString('base64url'),
         credentialPublicKey: Buffer.from(registrationInfo.credentialPublicKey).toString('base64url'),
         counter: registrationInfo.counter,
-        transports: body.response.transports,
+        transports: Array.isArray(body?.response?.transports) ? body.response.transports : undefined,
+        rpID,
         date: new Date(),
       },
     },
@@ -360,14 +407,24 @@ async function crossplatformRegistrationVerify(device, body, req) {
   if (wallet.authenticators && wallet.authenticators.length >= MAX_AUTHENTICATORS) {
     throw createError(400, 'The number of authenticators has exceeded the maximum limit');
   }
+  const expectedChallenge = device.challenges?.['registration_crossplatform'];
+  if (!expectedChallenge) {
+    throw createError(400, 'Registration challenge expired');
+  }
   const { rpID, expectedOrigins } = getWebAuthnConfig(req, EXPECTED_ORIGINS, RP_ID);
-  const { verified, registrationInfo } = await verifyRegistrationResponse({
-    response: body,
-    requireUserVerification: false, // ?
-    expectedChallenge: device.challenges['registration_crossplatform'],
-    expectedOrigin: expectedOrigins,
-    expectedRPID: rpID,
-  });
+  let verification;
+  try {
+    verification = await verifyRegistrationResponse({
+      response: body,
+      requireUserVerification: false, // ?
+      expectedChallenge,
+      expectedOrigin: expectedOrigins,
+      expectedRPID: rpID,
+    });
+  } catch (err) {
+    throw createError(400, err.message || 'Registration response not verified');
+  }
+  const { verified, registrationInfo } = verification;
   if (!verified) {
     throw createError(400, 'Registration response not verified');
   }
@@ -383,7 +440,8 @@ async function crossplatformRegistrationVerify(device, body, req) {
         credentialID: Buffer.from(registrationInfo.credentialID).toString('base64url'),
         credentialPublicKey: Buffer.from(registrationInfo.credentialPublicKey).toString('base64url'),
         counter: registrationInfo.counter,
-        transports: body.response.transports,
+        transports: Array.isArray(body?.response?.transports) ? body.response.transports : undefined,
+        rpID,
         date: new Date(),
       },
     },

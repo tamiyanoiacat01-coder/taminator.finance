@@ -48,18 +48,43 @@ export default {
     const { title, text, icon } = CONFIG[type];
     return {
       isLoading: false,
+      error: undefined,
       title,
       text,
       icon,
       buttonLabel: $t('Enable') + ' ' + title,
     };
   },
+  mounted() {
+    if (this.$account.biometry.isPolicyBlocked()) {
+      this.error = this.$account.biometry.formatError();
+      return;
+    }
+    if (this.env.VITE_BUILD_TYPE !== 'phonegap' && this.storage?.seed) {
+      this.$account.biometry.prefetchRegistrationOptions(this.storage.seed).catch(() => {});
+    }
+  },
   methods: {
     async setup() {
+      if (this.$account.biometry.isPolicyBlocked()) {
+        this.error = this.$account.biometry.formatError();
+        return;
+      }
       this.isLoading = true;
-      const result = await this.$account.biometry.enable(this.storage.pin, this.storage.seed);
-      if (!result) return this.isLoading = false;
-      this.done();
+      this.error = undefined;
+      try {
+        const result = await this.$account.biometry.enable(this.storage.pin, this.storage.seed, { throwOnError: true });
+        if (!result) {
+          this.isLoading = false;
+          return;
+        }
+        this.done();
+      } catch (err) {
+        this.isLoading = false;
+        if (!this.$account.biometry.isUserCancelError(err, { elapsedMs: err?.webauthnElapsedMs })) {
+          this.error = this.$account.biometry.formatError(err) || this.$account.unknownError(err);
+        }
+      }
     },
     done() {
       if (this.$account.cryptosToSelect) {
@@ -85,6 +110,12 @@ export default {
     </div>
     <div class="&__text">
       {{ text }}
+    </div>
+    <div
+      v-if="error"
+      class="&__error"
+    >
+      {{ error }}
     </div>
     <CsButtonGroup>
       <CsButton
@@ -118,6 +149,11 @@ export default {
 
     &__text {
       @include text-md;
+    }
+
+    &__error {
+      @include text-sm;
+      color: var(--color-danger);
     }
   }
 </style>

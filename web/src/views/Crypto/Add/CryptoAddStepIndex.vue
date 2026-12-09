@@ -16,6 +16,14 @@ import FilterIcon from '../../../assets/svg/filter.svg';
 import PlusIcon from '../../../assets/svg/plus.svg';
 import SearchIcon from '../../../assets/svg/search.svg';
 
+function formatMicroMarketCap(mc) {
+  if (!Number.isFinite(mc) || mc <= 0) return '';
+  if (mc < 1000) return `MC $${Math.round(mc)}`;
+  if (mc < 1e6) return `MC $${(mc / 1e3).toFixed(1)}K`;
+  if (mc < 1e9) return `MC $${(mc / 1e6).toFixed(1)}M`;
+  return `MC $${(mc / 1e9).toFixed(1)}B`;
+}
+
 export default {
   components: {
     MainLayout,
@@ -79,11 +87,17 @@ export default {
       tokensList,
       coinsIndex,
       tokensIndex,
+      remoteTokens: [],
+      isSearchingRemote: false,
+      searchError: undefined,
+      searchTimer: null,
+      searchSeq: 0,
     };
   },
   computed: {
     coins() {
-      const coins = this.query ? this.coinsIndex.search(this.query).map(item => item.item) : this.coinsList;
+      const q = this.query.trim();
+      const coins = q ? this.coinsIndex.search(q).map((item) => item.item) : this.coinsList;
       if (this.storage.filterPlatform) {
         return coins.filter((item) => item.platform._id === this.storage.filterPlatform);
       }
@@ -91,14 +105,15 @@ export default {
     },
     tokens() {
       let tokens = this.tokensList;
-      if (this.query) {
+      const q = this.query.trim();
+      if (q) {
         const exactByAddress = this.tokensList.filter(
-          token => token.crypto.address?.toLowerCase() === this.query.toLowerCase()
+          (token) => token.crypto.address?.toLowerCase() === q.toLowerCase()
         );
-        const exactIds = new Set(exactByAddress.map(t => t.crypto._id));
-        const fuzzy = this.tokensIndex.search(this.query)
-          .map(item => item.item)
-          .filter(item => !exactIds.has(item.crypto._id));
+        const exactIds = new Set(exactByAddress.map((t) => t.crypto._id));
+        const fuzzy = this.tokensIndex.search(q)
+          .map((item) => item.item)
+          .filter((item) => !exactIds.has(item.crypto._id));
         tokens = [...exactByAddress, ...fuzzy];
       }
       if (this.storage.filterPlatform) {
@@ -106,10 +121,107 @@ export default {
       }
       return tokens;
     },
+    discoveredTokens() {
+      const existingIds = new Set([
+        ...this.alreadyAdded,
+        ...this.tokens.map((t) => t.crypto._id),
+      ]);
+      const items = this.remoteTokens.filter((item) => !existingIds.has(item.crypto._id));
+      if (this.storage.filterPlatform) {
+        return items.filter((item) => item.platform?._id === this.storage.filterPlatform);
+      }
+      return items;
+    },
+  },
+  watch: {
+    query() {
+      this.scheduleRemoteSearch();
+    },
+    'storage.filterPlatform'() {
+      this.scheduleRemoteSearch();
+    },
+  },
+  beforeUnmount() {
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+    }
   },
   methods: {
+    scheduleRemoteSearch() {
+      if (this.searchTimer) {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = null;
+      }
+      this.searchError = undefined;
+      const q = this.query.trim();
+      if (q.length < 2) {
+        this.searchSeq++;
+        this.remoteTokens = [];
+        this.isSearchingRemote = false;
+        return;
+      }
+      this.isSearchingRemote = true;
+      this.searchTimer = setTimeout(() => {
+        this.runRemoteSearch(q);
+      }, 300);
+    },
+    async runRemoteSearch(q) {
+      const seq = ++this.searchSeq;
+      try {
+        const filterPlatformObj = this.storage.filterPlatform
+          ? this.$account.cryptoDB.get(this.storage.filterPlatform)
+          : null;
+        const filterPlatform = filterPlatformObj?.platform || '';
+        const results = await this.$account.cryptoDB.searchTokens(q, filterPlatform);
+        if (seq !== this.searchSeq) return;
+        this.remoteTokens = results
+          .map((crypto) => {
+            const platform = this.$account.cryptoDB.platform(crypto.platform);
+            if (!platform || !platform.supported) return null;
+            const mcLabel = formatMicroMarketCap(crypto.marketCap);
+            const shortAddr = `${crypto.address.slice(0, 6)}…${crypto.address.slice(-4)}`;
+            return {
+              title: crypto.name,
+              subtitle: `${cryptoSubtitleWithSymbol({ crypto, platform })}\xa0• ${mcLabel || shortAddr}`,
+              crypto,
+              platform,
+            };
+          })
+          .filter(Boolean);
+      } catch {
+        if (seq === this.searchSeq) {
+          this.remoteTokens = [];
+        }
+      } finally {
+        if (seq === this.searchSeq) {
+          this.isSearchingRemote = false;
+        }
+      }
+    },
     async select(id) {
-      const crypto = this.$account.cryptoDB.get(id);
+      this.searchError = undefined;
+      let crypto = this.$account.cryptoDB.get(id);
+      if (!crypto) {
+        const discovered = this.remoteTokens.find((item) => item.crypto._id === id)?.crypto;
+        if (!discovered) return;
+        if (discovered.decimals === undefined || discovered.decimals === null) {
+          this.isLoading = true;
+          try {
+            const resolved = await this.$account.getCustomTokenInfo(discovered.platform, discovered.address);
+            crypto = this.$account.cryptoDB.upsert({
+              ...resolved,
+              ...(!resolved.logo && discovered.logo ? { logo: discovered.logo } : {}),
+            });
+          } catch {
+            this.searchError = this.$t('Invalid contract address');
+            return;
+          } finally {
+            this.isLoading = false;
+          }
+        } else {
+          crypto = this.$account.cryptoDB.upsert(discovered);
+        }
+      }
       if (crypto.type === 'coin') {
         await this.add(crypto);
       }
@@ -190,10 +302,16 @@ export default {
       </div>
     </div>
     <div
-      v-if="coins.length === 0 && tokens.length === 0"
+      v-if="searchError"
+      class="&__error"
+    >
+      {{ searchError }}
+    </div>
+    <div
+      v-if="coins.length === 0 && tokens.length === 0 && discoveredTokens.length === 0"
       class="&__message"
     >
-      {{ $t('No coins or tokens found.') }}
+      {{ isSearchingRemote ? $t('Searching new tokens...') : $t('No coins or tokens found.') }}
     </div>
     <CsCryptoList
       :header="$t('Coins')"
@@ -205,8 +323,18 @@ export default {
     />
     <CsCryptoList
       :header="$t('Tokens')"
-      class="&__list &__list--last"
+      class="&__list"
+      :class="{ '&__list--last': discoveredTokens.length === 0 }"
       :items="tokens"
+      :isLoading="isLoading"
+      columns
+      @select="select"
+    />
+    <CsCryptoList
+      v-if="discoveredTokens.length > 0"
+      :header="$t('New & micro-cap tokens')"
+      class="&__list &__list--last"
+      :items="discoveredTokens"
       :isLoading="isLoading"
       columns
       @select="select"
@@ -269,6 +397,11 @@ export default {
 
     &__message {
       @include text-md;
+    }
+
+    &__error {
+      @include text-sm;
+      color: var(--color-danger);
     }
 
     &__action-add-custom {

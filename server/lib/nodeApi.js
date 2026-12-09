@@ -2,6 +2,17 @@ import axios from 'axios';
 import express from 'express';
 import cryptos from './cryptos.js';
 import db from './db.js';
+import {
+  decodeAbiString,
+  decodeAbiUint,
+  fetchDexScreenerTokenPairs,
+  fetchGeckoTerminalToken,
+  getCachedTokenMeta,
+  isValidPlatformAddress,
+  normalizeAddress,
+  sanitizeLogoUrl,
+  setCachedTokenMeta,
+} from './tokenLookup.js';
 
 const router = express.Router({ mergeParams: true });
 
@@ -2209,39 +2220,231 @@ router.get('/api/v1/info/feerates', (req, res) => {
   ]);
 });
 
-// Token metadata endpoint for custom token lookup (EVM)
+async function resolveEvmToken(platform, address) {
+  const [nameHex, symbolHex, decimalsHex, gt, dsPairs] = await Promise.all([
+    evmRpc(platform, 'eth_call', [{ to: address, data: '0x06fdde03' }, 'latest']).catch(() => null),
+    evmRpc(platform, 'eth_call', [{ to: address, data: '0x95d89b41' }, 'latest']).catch(() => null),
+    evmRpc(platform, 'eth_call', [{ to: address, data: '0x313ce567' }, 'latest']).catch(() => null),
+    fetchGeckoTerminalToken(platform, address),
+    fetchDexScreenerTokenPairs(platform, address),
+  ]);
+
+  const dsToken = dsPairs.find((p) => normalizeAddress(platform, p?.baseToken?.address) === address.toLowerCase());
+  const name = decodeAbiString(nameHex) || gt?.name || dsToken?.baseToken?.name || '';
+  const symbol = decodeAbiString(symbolHex) || gt?.symbol || dsToken?.baseToken?.symbol || '';
+  const rpcDecimals = decodeAbiUint(decimalsHex);
+  const decimals = rpcDecimals ?? gt?.decimals ?? (name || symbol ? 18 : undefined);
+  const logo = gt?.logo || sanitizeLogoUrl(dsToken?.info?.imageUrl);
+
+  if ((!symbol && !name) || decimals === undefined) return null;
+  return {
+    name: name || symbol,
+    symbol: symbol || name,
+    decimals,
+    ...(logo ? { logo } : {}),
+  };
+}
+
+async function resolveSolanaToken(address) {
+  const [acct, gt, dsPairs, jup] = await Promise.all([
+    solanaRpc('getAccountInfo', [address, { encoding: 'jsonParsed' }]).catch(() => null),
+    fetchGeckoTerminalToken('solana', address),
+    fetchDexScreenerTokenPairs('solana', address),
+    axios.get(`https://tokens.jup.ag/token/${encodeURIComponent(address)}`, { timeout: 4500 })
+      .then((r) => r.data)
+      .catch(() => null),
+  ]);
+
+  const parsed = acct?.value?.data?.parsed;
+  const program = acct?.value?.data?.program;
+  const isValidMint = Boolean(
+    parsed?.type === 'mint'
+    && (program === 'spl-token' || program === 'spl-token-2022')
+  );
+  const onChainDecimals = isValidMint && Number.isInteger(Number(parsed?.info?.decimals))
+    ? Number(parsed.info.decimals)
+    : undefined;
+
+  // Check Token-2022 embedded metadata extension if present
+  const extMeta = Array.isArray(parsed?.info?.extensions)
+    ? parsed.info.extensions.find((e) => e?.extension === 'tokenMetadata')?.state
+    : null;
+
+  const dsToken = dsPairs.find((p) => p?.baseToken?.address === address);
+  let name = extMeta?.name || gt?.name || dsToken?.baseToken?.name || jup?.name || '';
+  let symbol = extMeta?.symbol || gt?.symbol || dsToken?.baseToken?.symbol || jup?.symbol || '';
+  const decimals = onChainDecimals ?? gt?.decimals ?? (Number.isInteger(Number(jup?.decimals)) ? Number(jup.decimals) : undefined);
+  const logo = gt?.logo || sanitizeLogoUrl(dsToken?.info?.imageUrl) || sanitizeLogoUrl(jup?.logoURI);
+
+  if (!isValidMint && (!name && !symbol)) {
+    return null;
+  }
+  if (decimals === undefined) {
+    return null;
+  }
+  if (!name && !symbol && isValidMint) {
+    const short = address.slice(0, 6);
+    name = `SPL ${short}`;
+    symbol = short.toUpperCase();
+  }
+  return {
+    name: String(name || symbol).trim(),
+    symbol: String(symbol || name).trim(),
+    decimals,
+    ...(logo ? { logo } : {}),
+  };
+}
+
+async function triggerTronConstant(contractAddress, selector) {
+  try {
+    const { data } = await axios.post(`${TRONGRID_BASE}/wallet/triggerconstantcontract`, {
+      owner_address: 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
+      contract_address: contractAddress,
+      function_selector: selector,
+      visible: true,
+    }, { timeout: 5500 });
+    if (data?.result?.result && Array.isArray(data.constant_result) && data.constant_result[0]) {
+      return `0x${data.constant_result[0]}`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveTronToken(address) {
+  const [nameHex, symbolHex, decimalsHex, gt, dsPairs] = await Promise.all([
+    triggerTronConstant(address, 'name()'),
+    triggerTronConstant(address, 'symbol()'),
+    triggerTronConstant(address, 'decimals()'),
+    fetchGeckoTerminalToken('tron', address),
+    fetchDexScreenerTokenPairs('tron', address),
+  ]);
+  const dsToken = dsPairs.find((p) => p?.baseToken?.address === address);
+  const name = decodeAbiString(nameHex) || gt?.name || dsToken?.baseToken?.name || '';
+  const symbol = decodeAbiString(symbolHex) || gt?.symbol || dsToken?.baseToken?.symbol || '';
+  const rpcDecimals = decodeAbiUint(decimalsHex);
+  const decimals = rpcDecimals ?? gt?.decimals ?? (name || symbol ? 6 : undefined);
+  const logo = gt?.logo || sanitizeLogoUrl(dsToken?.info?.imageUrl);
+  if ((!symbol && !name) || decimals === undefined) return null;
+  return {
+    name: name || symbol,
+    symbol: symbol || name,
+    decimals,
+    ...(logo ? { logo } : {}),
+  };
+}
+
+async function resolveSuiToken(address) {
+  const [meta, supply, gt, dsPairs] = await Promise.all([
+    suiRpc('suix_getCoinMetadata', [address]).catch(() => null),
+    suiRpc('suix_getTotalSupply', [address]).catch(() => null),
+    fetchGeckoTerminalToken('sui', address),
+    fetchDexScreenerTokenPairs('sui', address),
+  ]);
+  const dsToken = dsPairs.find((p) => p?.baseToken?.address === address);
+  const parts = address.split('::');
+  const typeSymbol = parts[2] ? parts[2].replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) : '';
+  const name = meta?.name || gt?.name || dsToken?.baseToken?.name || (supply ? typeSymbol : '');
+  const symbol = meta?.symbol || gt?.symbol || dsToken?.baseToken?.symbol || (supply ? typeSymbol : '');
+  const decimals = Number.isInteger(Number(meta?.decimals))
+    ? Number(meta.decimals)
+    : (gt?.decimals ?? (supply ? 9 : undefined));
+  const logo = sanitizeLogoUrl(meta?.iconUrl) || gt?.logo || sanitizeLogoUrl(dsToken?.info?.imageUrl);
+  if ((!symbol && !name) || decimals === undefined) return null;
+  return {
+    name: name || symbol,
+    symbol: symbol || name,
+    decimals,
+    ...(logo ? { logo } : {}),
+  };
+}
+
+async function resolveToncoinToken(address) {
+  const [tcRes, tonApiRes, gt, dsPairs] = await Promise.all([
+    axios.get(`${TONCENTER_V3}/jetton/masters`, { params: { address }, timeout: 5500 })
+      .then((r) => r.data?.jetton_masters?.[0])
+      .catch(() => null),
+    axios.get(`https://tonapi.io/v2/jettons/${encodeURIComponent(address)}`, { timeout: 5500 })
+      .then((r) => r.data?.metadata)
+      .catch(() => null),
+    fetchGeckoTerminalToken('toncoin', address),
+    fetchDexScreenerTokenPairs('toncoin', address),
+  ]);
+
+  let uriMeta = null;
+  const content = tcRes?.jetton_content;
+  if (content?.uri && !content?.symbol && !tonApiRes?.symbol && /^https?:\/\//i.test(content.uri)) {
+    uriMeta = await axios.get(content.uri, { timeout: 4000 }).then((r) => r.data).catch(() => null);
+  }
+
+  const dsToken = dsPairs.find((p) => p?.baseToken?.address === address);
+  const name = tonApiRes?.name || content?.name || uriMeta?.name || gt?.name || dsToken?.baseToken?.name || '';
+  const symbol = tonApiRes?.symbol || content?.symbol || uriMeta?.symbol || gt?.symbol || dsToken?.baseToken?.symbol || '';
+  const rawDec = tonApiRes?.decimals ?? content?.decimals ?? uriMeta?.decimals ?? gt?.decimals;
+  const decimals = rawDec !== undefined && Number.isInteger(Number(rawDec))
+    ? Number(rawDec)
+    : (name || symbol ? 9 : undefined);
+  const logo = sanitizeLogoUrl(tonApiRes?.image)
+    || sanitizeLogoUrl(content?.image)
+    || sanitizeLogoUrl(uriMeta?.image)
+    || gt?.logo
+    || sanitizeLogoUrl(dsToken?.info?.imageUrl);
+
+  if ((!symbol && !name) || decimals === undefined) return null;
+  return {
+    name: name || symbol,
+    symbol: symbol || name,
+    decimals,
+    ...(logo ? { logo } : {}),
+  };
+}
+
+export async function resolveTokenMetadata(platform, rawAddress) {
+  const address = normalizeAddress(platform, rawAddress);
+  if (!isValidPlatformAddress(platform, address)) {
+    return null;
+  }
+  const cached = getCachedTokenMeta(platform, address);
+  if (cached) return cached;
+
+  let result = null;
+  if (EVM_RPCS[platform]) {
+    result = await resolveEvmToken(platform, address);
+  } else if (platform === 'solana') {
+    result = await resolveSolanaToken(address);
+  } else if (platform === 'tron') {
+    result = await resolveTronToken(address);
+  } else if (platform === 'sui') {
+    result = await resolveSuiToken(address);
+  } else if (platform === 'toncoin') {
+    result = await resolveToncoinToken(address);
+  }
+
+  if (result) {
+    setCachedTokenMeta(platform, address, result);
+  }
+  return result;
+}
+
+// Token metadata endpoint for custom token lookup (EVM, Tron, Sui, Toncoin)
 router.get('/api/v1/token/:address', async (req, res) => {
   const { platform, address } = req.params;
-  const known = cryptos.getAllSync ? null : null;
-  void known;
-  if (!/^0x[a-fA-F0-9]{40}$/.test(address || '')) {
+  const meta = await resolveTokenMetadata(platform, address);
+  if (!meta) {
     return res.status(404).json({ error: 'Token not found' });
   }
-  const decodeString = (hexData) => {
-    if (!hexData || hexData === '0x') return '';
-    try {
-      const clean = hexData.slice(2);
-      if (clean.length >= 128) {
-        const len = parseInt(clean.slice(64, 128), 16);
-        return Buffer.from(clean.slice(128, 128 + len * 2), 'hex').toString('utf8').replace(/\0/g, '').trim();
-      }
-      return Buffer.from(clean, 'hex').toString('utf8').replace(/\0/g, '').trim();
-    } catch {
-      return '';
-    }
-  };
-  const [nameHex, symbolHex, decimalsHex] = await Promise.all([
-    evmRpc(platform, 'eth_call', [{ to: address, data: '0x06fdde03' }, 'latest']),
-    evmRpc(platform, 'eth_call', [{ to: address, data: '0x95d89b41' }, 'latest']),
-    evmRpc(platform, 'eth_call', [{ to: address, data: '0x313ce567' }, 'latest']),
-  ]);
-  const name = decodeString(nameHex);
-  const symbol = decodeString(symbolHex);
-  const decimals = decimalsHex && decimalsHex !== '0x' ? Number(BigInt(decimalsHex)) : 18;
-  if (!symbol && !name) {
+  return res.json(meta);
+});
+
+// Solana custom token metadata endpoint
+router.get('/api/v2/token/:address', async (req, res) => {
+  const { platform, address } = req.params;
+  const meta = await resolveTokenMetadata(platform || 'solana', address);
+  if (!meta) {
     return res.status(404).json({ error: 'Token not found' });
   }
-  return res.json({ name: name || symbol, symbol: symbol || name, decimals });
+  return res.json(meta);
 });
 
 router.all('*', (req, res) => {

@@ -68,23 +68,25 @@ export default {
   methods: {
     async confirm() {
       if (this.isLoading) return;
-      if (!this.address) {
+      const address = String(this.address || '').trim();
+      if (!address) {
         this.error = this.$t('Invalid contract address');
         return;
       }
+      this.address = address;
       this.isLoading = true;
       this.error = undefined;
       this.updateStorage({ token: undefined });
 
       try {
-        const token = await this.$account.getCustomTokenInfo(this.platform.platform, this.address);
+        const token = await this.$account.getCustomTokenInfo(this.platform.platform, address);
         if (this.$account.hasWallet(token._id)) {
           this.error = this.$t('{token} already added.', {
             token: token.name,
           });
           return;
         }
-        const url = await this.$account.getTokenUrl(this.platform.platform, this.address);
+        const url = await this.$account.getTokenUrl(this.platform.platform, address);
         this.updateStorage({ token, url });
         this.next('tokenInfo');
       } catch (err) {

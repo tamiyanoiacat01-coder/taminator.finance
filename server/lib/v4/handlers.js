@@ -135,16 +135,16 @@ export async function tokenWalletPinVerify(req, res) {
   if (device.wallet.settings['1fa_wallet'] !== false) {
     try {
       await wallets.pinVerify(device, req.body.pinHash, 'wallet');
+      if (device.wallet.authenticators.length === 0) {
+        return res.status(200).send({
+          walletToken: device.wallet_token,
+        });
+      } else {
+        const options = await wallets.crossplatformOptions(device, 'wallet', req);
+        return res.status(200).send(options);
+      }
     } finally {
       await syncDeviceCookie(req, res, device._id);
-    }
-    if (device.wallet.authenticators.length === 0) {
-      return res.status(200).send({
-        walletToken: device.wallet_token,
-      });
-    } else {
-      const options = await wallets.crossplatformOptions(device, 'wallet');
-      return res.status(200).send(options);
     }
   }
   throw createError(400, 'Incorrect authenticator');
@@ -153,7 +153,8 @@ export async function tokenWalletPinVerify(req, res) {
 export async function tokenWalletCrossplatformOptions(req, res) {
   const device = await req.getDevice();
   if (device.wallet.settings['1fa_wallet'] === false) {
-    const options = await wallets.crossplatformOptions(device, 'wallet');
+    const options = await wallets.crossplatformOptions(device, 'wallet', req);
+    await syncDeviceCookie(req, res, device._id);
     return res.status(200).send(options);
   }
 
@@ -163,7 +164,8 @@ export async function tokenWalletCrossplatformOptions(req, res) {
 export async function tokenWalletPlatformOptions(req, res) {
   const device = await req.getDevice();
   if (device.wallet.settings['1fa_wallet'] !== false) {
-    const options = await wallets.platformOptions(device, 'wallet');
+    const options = await wallets.platformOptions(device, 'wallet', req);
+    await syncDeviceCookie(req, res, device._id);
     return res.status(200).send(options);
   }
   throw createError(400, 'Incorrect authenticator');
@@ -172,14 +174,18 @@ export async function tokenWalletPlatformOptions(req, res) {
 export async function tokenWalletPlatformVerify(req, res) {
   const device = await req.getDevice();
   if (device.wallet.settings['1fa_wallet'] !== false) {
-    await wallets.platformVerify(device, req.body, 'wallet', req);
-    if (device.wallet.authenticators.length === 0) {
-      return res.status(200).send({
-        walletToken: device.wallet_token,
-      });
-    } else {
-      const options = await wallets.crossplatformOptions(device, 'wallet');
-      return res.status(200).send(options);
+    try {
+      await wallets.platformVerify(device, req.body, 'wallet', req);
+      if (device.wallet.authenticators.length === 0) {
+        return res.status(200).send({
+          walletToken: device.wallet_token,
+        });
+      } else {
+        const options = await wallets.crossplatformOptions(device, 'wallet', req);
+        return res.status(200).send(options);
+      }
+    } finally {
+      await syncDeviceCookie(req, res, device._id);
     }
   }
   throw createError(400, 'Incorrect authenticator');
@@ -187,7 +193,11 @@ export async function tokenWalletPlatformVerify(req, res) {
 
 export async function tokenWalletCrossplatformVerify(req, res) {
   const device = await req.getDevice();
-  await wallets.crossplatformVerify(device, req.body, 'wallet', req);
+  try {
+    await wallets.crossplatformVerify(device, req.body, 'wallet', req);
+  } finally {
+    await syncDeviceCookie(req, res, device._id);
+  }
   return res.status(200).send({
     walletToken: device.wallet_token,
   });
@@ -196,36 +206,51 @@ export async function tokenWalletCrossplatformVerify(req, res) {
 export async function platformRegistrationOptions(req, res) {
   const device = await req.getDevice();
   const options = await wallets.platformRegistrationOptions(device, req);
+  await syncDeviceCookie(req, res, device._id);
   res.status(200).send(options);
 }
 
 export async function platformRegistrationVerify(req, res) {
   const device = await req.getDevice();
-  await wallets.platformRegistrationVerify(device, req.body, req);
+  try {
+    await wallets.platformRegistrationVerify(device, req.body, req);
+  } finally {
+    await syncDeviceCookie(req, res, device._id);
+  }
   res.status(200).send({ success: true });
 }
 
 export async function crossplatformRegistrationOptions(req, res) {
   const device = await req.getDevice();
   const options = await wallets.crossplatformRegistrationOptions(device, req);
+  await syncDeviceCookie(req, res, device._id);
   res.status(200).send(options);
 }
 
 export async function crossplatformRegistrationVerify(req, res) {
   const device = await req.getDevice();
-  await wallets.crossplatformRegistrationVerify(device, req.body, req);
+  try {
+    await wallets.crossplatformRegistrationVerify(device, req.body, req);
+  } finally {
+    await syncDeviceCookie(req, res, device._id);
+  }
   res.status(200).send({ success: true });
 }
 
 export async function tokenDevicePlatformOptions(req, res) {
   const device = await req.getDevice();
-  const options = await wallets.platformOptions(device, 'device');
+  const options = await wallets.platformOptions(device, 'device', req);
+  await syncDeviceCookie(req, res, device._id);
   return res.status(200).send(options);
 }
 
 export async function tokenDevicePlatformVerify(req, res) {
   const device = await req.getDevice();
-  await wallets.platformVerify(device, req.body, 'device', req);
+  try {
+    await wallets.platformVerify(device, req.body, 'device', req);
+  } finally {
+    await syncDeviceCookie(req, res, device._id);
+  }
   return res.status(200).send({
     deviceToken: device.device_token,
   });
@@ -240,12 +265,14 @@ export async function listCrossplatformAuthenticators(req, res) {
 export async function removeCrossplatformAuthenticator(req, res) {
   const device = await req.getDevice();
   await wallets.removeCrossplatformAuthenticator(device, req.body.credentialID);
+  await syncDeviceCookie(req, res, device._id);
   res.status(200).send({ success: true });
 }
 
 export async function removePlatformAuthenticator(req, res) {
   const device = await req.getDevice();
   await wallets.removePlatformAuthenticator(device);
+  await syncDeviceCookie(req, res, device._id);
   res.status(200).send({ success: true });
 }
 

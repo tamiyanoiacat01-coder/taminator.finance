@@ -49,8 +49,9 @@ export default {
     },
   },
   onShow() {
+    this.biometryIsEnabled = this.$account.biometry.isEnabled && this.mode !== 'setup';
     if (this.biometryIsEnabled) {
-      this.biometry();
+      this.biometry({ silent: true });
     }
     window.addEventListener('keydown', this.keydown);
   },
@@ -127,8 +128,9 @@ export default {
       }
     },
 
-    async biometry() {
+    async biometry(options) {
       if (this.isLoading) return;
+      const silent = Boolean(options?.silent);
       this.isLoading = true;
       this.error = undefined;
       try {
@@ -139,12 +141,12 @@ export default {
         }
         switch (this.mode) {
           case 'deviceSeed': {
-            const deviceToken = await this.$account.biometry.deviceToken();
+            const deviceToken = await this.$account.biometry.deviceToken({ throwOnError: !silent });
             if (!deviceToken) return;
             return await this._onSuccess(this.$account.getSeed('device', hex.decode(deviceToken)));
           }
           case 'walletSeed': {
-            const res = await this.$account.biometry.walletToken();
+            const res = await this.$account.biometry.walletToken({ throwOnError: !silent });
             if (!res) return;
             if (res.walletToken) {
               return await this._onSuccess(this.$account.getSeed('wallet', hex.decode(res.walletToken)));
@@ -155,6 +157,19 @@ export default {
           }
         }
       } catch (err) {
+        if (err?.isNoAuthenticator) {
+          this.biometryIsEnabled = false;
+          if (!silent) {
+            this.error = this.$account.unknownError(err);
+          }
+          return;
+        }
+        const biometryError = this.$account.biometry.formatError(err);
+        if (biometryError) {
+          this.error = biometryError;
+          this.value = '';
+          return;
+        }
         this._errorHandler(err);
       } finally {
         if (!this.isSuccess) this.isLoading = false;
@@ -296,7 +311,7 @@ export default {
       <CsButton
         v-else-if="biometryIsEnabled"
         class="&__key"
-        @click="biometry"
+        @click="biometry()"
       >
         <component
           :is="biometryIcon"

@@ -51,7 +51,7 @@ export default {
         </a>
       </div>
       <div
-        v-if="$wallet.crypto.coingecko"
+        v-if="$wallet.crypto.coingecko || ($wallet.crypto.address && price > 0)"
         class="&__fiat"
         :title="fiat"
         dir="ltr"

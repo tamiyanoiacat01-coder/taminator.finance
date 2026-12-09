@@ -13,11 +13,17 @@ export const TYPES = {
   FACE_ID: Symbol('FACE_ID'),
 };
 
+const PREFETCH_TTL_MS = 2 * 60 * 1000;
+const INSTANT_REJECT_MS = 250;
+
 export default class Biometry {
   #request;
   #clientStorage;
   #isAvailable;
   #type;
+  #pendingRegistration = null;
+  #pendingRegistrationPromise = null;
+  #pendingAuth = null;
 
   get isAvailable() {
     return this.#isAvailable;
@@ -41,6 +47,86 @@ export default class Biometry {
     }
     this.#clientStorage = clientStorage;
     this.#request = request;
+  }
+
+  #isFeatureBlocked(policy, feature) {
+    if (typeof policy.features === 'function') {
+      const supported = policy.features();
+      if (Array.isArray(supported) && !supported.includes(feature)) {
+        return false;
+      }
+      return policy.allowsFeature(feature) === false;
+    }
+    return false;
+  }
+
+  isPolicyBlocked() {
+    if (import.meta.env.VITE_BUILD_TYPE === 'phonegap' || import.meta.env.VITE_BUILD_TYPE === 'electron') {
+      return false;
+    }
+    const policy = typeof document !== 'undefined' && (document.permissionsPolicy || document.featurePolicy);
+    if (!policy || typeof policy.allowsFeature !== 'function') {
+      return false;
+    }
+    try {
+      return (
+        this.#isFeatureBlocked(policy, 'publickey-credentials-create')
+        || this.#isFeatureBlocked(policy, 'publickey-credentials-get')
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  isPolicyError(err) {
+    if (this.isPolicyBlocked()) return true;
+    const msg = String(err?.message || '');
+    return /not enabled in this document|permissions policy|feature policy|ancestor/i.test(msg);
+  }
+
+  isUserCancelError(err, { elapsedMs } = {}) {
+    if (!err) return false;
+    if (this.isPolicyError(err)) return false;
+    if (
+      err?.name === 'NotSupportedError'
+      || err?.name === 'SecurityError'
+      || err?.name === 'ConstraintError'
+      || err?.name === 'InvalidStateError'
+    ) {
+      return false;
+    }
+    if (err?.name === 'NotAllowedError') {
+      if (typeof elapsedMs === 'number' && elapsedMs < INSTANT_REJECT_MS) {
+        return false;
+      }
+      return true;
+    }
+    return Boolean(
+      err?.name === 'AbortError'
+      || err?.code === 'ERROR_CEREMONY_ABORTED'
+      || err?.message === 'fingerprint_error'
+    );
+  }
+
+  formatError(err) {
+    if (this.isPolicyError(err)) {
+      return i18n.global.t('Biometrics cannot be enabled inside an embedded window. Open the app in your browser and try again.');
+    }
+    if (
+      err?.name === 'NotAllowedError'
+      || err?.name === 'NotSupportedError'
+      || err?.name === 'SecurityError'
+      || err?.name === 'ConstraintError'
+    ) {
+      return i18n.global.t('Biometric authentication failed. Make sure your device has screen lock and biometrics enabled, then try again.');
+    }
+    return null;
+  }
+
+  #isNoAuthenticatorError(err) {
+    if (err?.status !== 400) return false;
+    const msg = String(err?.response?.data?.error || err?.message || '');
+    return /no authenticator/i.test(msg);
   }
 
   async init() {
@@ -88,7 +174,54 @@ export default class Biometry {
     this.#type = type;
   }
 
-  async enable(pin, seed) {
+  async prefetchRegistrationOptions(seed, { force = false } = {}) {
+    if (import.meta.env.VITE_BUILD_TYPE === 'phonegap') return null;
+    if (!force) {
+      if (this.#pendingRegistration && Date.now() - this.#pendingRegistration.fetchedAt <= PREFETCH_TTL_MS) {
+        return this.#pendingRegistration.options;
+      }
+      if (this.#pendingRegistrationPromise) {
+        return this.#pendingRegistrationPromise;
+      }
+    }
+    const promise = this.#request({
+      url: 'api/v4/platform/registration',
+      method: 'get',
+      seed,
+    }).then((options) => {
+      this.#pendingRegistration = {
+        options,
+        fetchedAt: Date.now(),
+      };
+      return options;
+    }).finally(() => {
+      if (this.#pendingRegistrationPromise === promise) {
+        this.#pendingRegistrationPromise = null;
+      }
+    });
+    this.#pendingRegistrationPromise = promise;
+    return promise;
+  }
+
+  #consumePendingRegistration() {
+    const pending = this.#pendingRegistration;
+    this.#pendingRegistration = null;
+    if (!pending || Date.now() - pending.fetchedAt > PREFETCH_TTL_MS) {
+      return null;
+    }
+    return pending.options;
+  }
+
+  #consumePendingAuth(mode) {
+    const pending = this.#pendingAuth;
+    this.#pendingAuth = null;
+    if (!pending || pending.mode !== mode || Date.now() - pending.fetchedAt > PREFETCH_TTL_MS) {
+      return null;
+    }
+    return pending.options;
+  }
+
+  async enable(pin, seed, { throwOnError = false } = {}) {
     try {
       if (import.meta.env.VITE_BUILD_TYPE === 'phonegap') {
         await new Promise((resolve, reject) => {
@@ -101,12 +234,39 @@ export default class Biometry {
           }, resolve, () => reject(new Error('fingerprint_error')));
         });
       } else {
-        const options = await this.#request({
-          url: 'api/v4/platform/registration',
-          method: 'get',
-          seed,
-        });
-        const registration = await startRegistration(options);
+        let options = this.#consumePendingRegistration();
+        if (!options && this.#pendingRegistrationPromise) {
+          options = await this.#pendingRegistrationPromise;
+          this.#pendingRegistration = null;
+        }
+        if (!options) {
+          options = await this.#request({
+            url: 'api/v4/platform/registration',
+            method: 'get',
+            seed,
+          });
+        }
+        let registration;
+        const startedAt = Date.now();
+        try {
+          registration = await startRegistration(options);
+        } catch (err) {
+          const elapsedMs = Date.now() - startedAt;
+          if (err && typeof err === 'object') {
+            err.webauthnElapsedMs = elapsedMs;
+          }
+          if (!this.isPolicyError(err) && (
+            err?.name === 'NotAllowedError'
+            || err?.name === 'AbortError'
+            || err?.code === 'ERROR_CEREMONY_ABORTED'
+          )) {
+            this.#pendingRegistration = {
+              options,
+              fetchedAt: Date.now(),
+            };
+          }
+          throw err;
+        }
         await this.#request({
           url: 'api/v4/platform/registration',
           method: 'post',
@@ -114,9 +274,14 @@ export default class Biometry {
           seed,
         });
       }
+      this.#pendingRegistration = null;
+      this.#pendingAuth = null;
       this.#clientStorage.setBiometryEnabled(true);
       return true;
     } catch (err) {
+      if (throwOnError) {
+        throw err;
+      }
       if (err?.message === 'fingerprint_error') return false;
       console.error(err);
       return false;
@@ -125,6 +290,8 @@ export default class Biometry {
 
   async disable(seed) {
     try {
+      this.#pendingRegistration = null;
+      this.#pendingAuth = null;
       if (import.meta.env.VITE_BUILD_TYPE !== 'phonegap') {
         await this.#request({
           url: 'api/v4/platform',
@@ -153,14 +320,41 @@ export default class Biometry {
     } catch (err) { /* empty */ }
   }
 
-  async deviceToken() {
+  async deviceToken({ throwOnError = false } = {}) {
+    let options = this.#consumePendingAuth('device');
     try {
-      const options = await this.#request({
-        url: 'api/v4/token/device/platform',
-        method: 'get',
-        id: true,
-      });
-      const authentication = await startAuthentication(options);
+      if (!options) {
+        options = await this.#request({
+          url: 'api/v4/token/device/platform',
+          method: 'get',
+          id: true,
+        });
+      }
+      let authentication;
+      const startedAt = Date.now();
+      try {
+        authentication = await startAuthentication(options);
+      } catch (err) {
+        const elapsedMs = Date.now() - startedAt;
+        if (err && typeof err === 'object') {
+          err.webauthnElapsedMs = elapsedMs;
+        }
+        if (!this.isPolicyError(err) && (
+          err?.name === 'NotAllowedError'
+          || err?.name === 'AbortError'
+          || err?.code === 'ERROR_CEREMONY_ABORTED'
+        )) {
+          this.#pendingAuth = {
+            mode: 'device',
+            options,
+            fetchedAt: Date.now(),
+          };
+        }
+        if (this.isUserCancelError(err, { elapsedMs })) {
+          return false;
+        }
+        throw err;
+      }
       const res = await this.#request({
         url: 'api/v4/token/device/platform',
         method: 'post',
@@ -169,7 +363,15 @@ export default class Biometry {
       });
       return res.deviceToken;
     } catch (err) {
+      if (this.#isNoAuthenticatorError(err)) {
+        this.#clientStorage.setBiometryEnabled(false);
+        err.isNoAuthenticator = true;
+        throw err;
+      }
       if (err?.status === 404 || err?.status === 410) {
+        throw err;
+      }
+      if (throwOnError && !this.isUserCancelError(err, { elapsedMs: err?.webauthnElapsedMs })) {
         throw err;
       }
       console.error(err);
@@ -177,14 +379,41 @@ export default class Biometry {
     }
   }
 
-  async walletToken() {
+  async walletToken({ throwOnError = false } = {}) {
+    let options = this.#consumePendingAuth('wallet');
     try {
-      const options = await this.#request({
-        url: 'api/v4/token/wallet/platform',
-        method: 'get',
-        seed: 'device',
-      });
-      const authentication = await startAuthentication(options);
+      if (!options) {
+        options = await this.#request({
+          url: 'api/v4/token/wallet/platform',
+          method: 'get',
+          seed: 'device',
+        });
+      }
+      let authentication;
+      const startedAt = Date.now();
+      try {
+        authentication = await startAuthentication(options);
+      } catch (err) {
+        const elapsedMs = Date.now() - startedAt;
+        if (err && typeof err === 'object') {
+          err.webauthnElapsedMs = elapsedMs;
+        }
+        if (!this.isPolicyError(err) && (
+          err?.name === 'NotAllowedError'
+          || err?.name === 'AbortError'
+          || err?.code === 'ERROR_CEREMONY_ABORTED'
+        )) {
+          this.#pendingAuth = {
+            mode: 'wallet',
+            options,
+            fetchedAt: Date.now(),
+          };
+        }
+        if (this.isUserCancelError(err, { elapsedMs })) {
+          return false;
+        }
+        throw err;
+      }
       const res = await this.#request({
         url: 'api/v4/token/wallet/platform',
         method: 'post',
@@ -193,7 +422,15 @@ export default class Biometry {
       });
       return res;
     } catch (err) {
+      if (this.#isNoAuthenticatorError(err)) {
+        this.#clientStorage.setBiometryEnabled(false);
+        err.isNoAuthenticator = true;
+        throw err;
+      }
       if (err?.status === 404 || err?.status === 410) {
+        throw err;
+      }
+      if (throwOnError && !this.isUserCancelError(err, { elapsedMs: err?.webauthnElapsedMs })) {
         throw err;
       }
       console.error(err);

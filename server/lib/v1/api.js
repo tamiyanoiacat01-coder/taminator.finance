@@ -1,6 +1,16 @@
 import axios from 'axios';
 import express from 'express';
 import cryptos from '../cryptos.js';
+import { resolveTokenMetadata } from '../nodeApi.js';
+import {
+  TOKEN_PLATFORM_META,
+  getDexScreenerChartFallback,
+  getDexTokenMarket,
+  isValidPlatformAddress,
+  looksLikeAddress,
+  normalizeAddress,
+  searchTokens,
+} from '../tokenLookup.js';
 import {
   createSwapTransaction,
   estimateSwap,
@@ -43,6 +53,66 @@ function resolveCrypto(id, fallback = {}) {
 
 router.get('/cryptos', (req, res) => {
   res.json(cryptos.getV1Cryptos());
+});
+
+router.get('/tokens/search', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const platform = typeof req.query.platform === 'string' ? req.query.platform.trim() : '';
+  if (q.length < 2) {
+    return res.json([]);
+  }
+  try {
+    let results = await searchTokens(q, platform);
+    if (results.length === 0 && looksLikeAddress(q)) {
+      let candidates = [];
+      if (platform && TOKEN_PLATFORM_META[platform]) {
+        candidates = [platform];
+      } else if (/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(q)) {
+        candidates = ['tron'];
+      } else if (/^0x[a-fA-F0-9]{1,64}::/.test(q)) {
+        candidates = ['sui'];
+      } else if (/^(EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}$|^0:[a-fA-F0-9]{64}$/.test(q)) {
+        candidates = ['toncoin'];
+      } else if (/^0x[a-fA-F0-9]{40}$/.test(q)) {
+        candidates = [
+          'ethereum',
+          'binance-smart-chain',
+          'base',
+          'arbitrum',
+          'polygon',
+          'optimism',
+          'avalanche-c-chain',
+          'sonic',
+          'fantom',
+        ];
+      } else {
+        candidates = ['solana'];
+      }
+      const resolved = await Promise.all(
+        candidates.map(async (candPlatform) => {
+          const meta = await resolveTokenMetadata(candPlatform, q).catch(() => null);
+          if (!meta) return null;
+          const normAddr = normalizeAddress(candPlatform, q);
+          return {
+            _id: `${normAddr}@${candPlatform}`,
+            platform: candPlatform,
+            type: 'token',
+            name: meta.name,
+            symbol: meta.symbol,
+            address: normAddr,
+            decimals: meta.decimals,
+            ...(meta.logo ? { logo: meta.logo } : {}),
+            custom: true,
+          };
+        })
+      );
+      results = resolved.filter(Boolean);
+    }
+    return res.json(results);
+  } catch (err) {
+    console.warn('tokens search error:', err.message);
+    return res.json([]);
+  }
 });
 
 const BINANCE_SYMBOL_OVERRIDES = {
@@ -89,8 +159,12 @@ const GECKOTERMINAL_NETWORKS = {
   optimism: 'optimism',
   base: 'base',
   'avalanche-c-chain': 'avax',
+  fantom: 'ftm',
+  sonic: 'sonic',
   solana: 'solana',
   tron: 'tron',
+  sui: 'sui-network',
+  toncoin: 'ton',
 };
 
 const fxCache = new Map();
@@ -268,8 +342,28 @@ router.get('/prices', async (req, res) => {
   const cgIdToCryptoIds = new Map();
   const unresolvedCryptos = [];
 
+  const resolvePriceCrypto = (cryptoId) => {
+    const known = cryptos.getById(cryptoId);
+    if (known) return known;
+    const at = cryptoId.lastIndexOf('@');
+    if (at > 0) {
+      const address = cryptoId.slice(0, at);
+      const platform = cryptoId.slice(at + 1);
+      if (TOKEN_PLATFORM_META[platform] && isValidPlatformAddress(platform, address)) {
+        return {
+          _id: cryptoId,
+          platform,
+          type: 'token',
+          address: normalizeAddress(platform, address),
+          custom: true,
+        };
+      }
+    }
+    return undefined;
+  };
+
   for (const cryptoId of ids) {
-    const crypto = cryptos.getById(cryptoId);
+    const crypto = resolvePriceCrypto(cryptoId);
     if (!crypto) continue;
     if (crypto.coingecko?.id) {
       if (!cgIdToCryptoIds.has(crypto.coingecko.id)) {
@@ -316,8 +410,10 @@ router.get('/prices', async (req, res) => {
 
   for (const cryptoId of ids) {
     if (!resultMap.has(cryptoId)) {
-      const crypto = cryptos.getById(cryptoId);
-      if (crypto) unresolvedCryptos.push(crypto);
+      const crypto = resolvePriceCrypto(cryptoId);
+      if (crypto && !unresolvedCryptos.some((c) => c._id === crypto._id)) {
+        unresolvedCryptos.push(crypto);
+      }
     }
   }
 
@@ -342,7 +438,7 @@ router.get('/prices', async (req, res) => {
       const bSym = resolveBinanceSymbol(crypto);
       if (bSym) {
         binanceQueue.push({ crypto, bSym });
-      } else if (crypto.address && GECKOTERMINAL_NETWORKS[crypto.platform]) {
+      } else if (crypto.address && TOKEN_PLATFORM_META[crypto.platform]) {
         gtQueue.push(crypto);
       }
     }
@@ -371,27 +467,38 @@ router.get('/prices', async (req, res) => {
                 price_change_1y: ch,
               });
             }
-          } else if (crypto.address && GECKOTERMINAL_NETWORKS[crypto.platform]) {
+          } else if (crypto.address && TOKEN_PLATFORM_META[crypto.platform]) {
             gtQueue.push(crypto);
           }
         }
       } catch (err) {
         console.warn('binance prices fallback:', err.message);
         for (const { crypto } of binanceQueue) {
-          if (crypto.address && GECKOTERMINAL_NETWORKS[crypto.platform]) {
+          if (crypto.address && TOKEN_PLATFORM_META[crypto.platform]) {
             gtQueue.push(crypto);
           }
         }
       }
     }
 
-    await Promise.all(gtQueue.slice(0, 10).map(async (crypto) => {
+    await Promise.all(gtQueue.slice(0, 15).map(async (crypto) => {
       if (resultMap.has(crypto._id)) return;
       try {
+        let usdPrice;
+        let ch24 = 0;
         const net = GECKOTERMINAL_NETWORKS[crypto.platform];
-        const pool = await getGeckoTerminalTopPool(net, crypto.address);
-        const usdPrice = Number(pool?.attributes?.base_token_price_usd);
-        const ch24 = Number(pool?.attributes?.price_change_percentage?.h24 || 0);
+        if (net) {
+          const pool = await getGeckoTerminalTopPool(net, crypto.address).catch(() => null);
+          usdPrice = Number(pool?.attributes?.base_token_price_usd);
+          ch24 = Number(pool?.attributes?.price_change_percentage?.h24 || 0);
+        }
+        if (!Number.isFinite(usdPrice) || usdPrice <= 0) {
+          const dexMarket = await getDexTokenMarket(crypto.platform, crypto.address).catch(() => null);
+          if (dexMarket) {
+            usdPrice = dexMarket.priceUsd;
+            ch24 = dexMarket.change24h || 0;
+          }
+        }
         if (Number.isFinite(usdPrice) && usdPrice > 0) {
           resultMap.set(crypto._id, {
             cryptoId: crypto._id,
@@ -459,19 +566,33 @@ router.get('/chart/:id', async (req, res) => {
     // Fall through to DEX / CoinGecko
   }
 
-  // 2. Try GeckoTerminal DEX OHLCV for on-chain contract tokens (including TAMIYANOIA & BEP-20/ERC-20 tokens)
-  if (crypto.address && GECKOTERMINAL_NETWORKS[crypto.platform]) {
+  // 2. Try GeckoTerminal DEX OHLCV for on-chain contract tokens (including custom & micro-cap tokens)
+  if (crypto.address && TOKEN_PLATFORM_META[crypto.platform]) {
+    if (GECKOTERMINAL_NETWORKS[crypto.platform]) {
+      try {
+        const gtPoints = await fetchGeckoTerminalChart(crypto, days, fiatRate);
+        if (gtPoints.length > 1) {
+          chartCache.set(cacheKey, {
+            data: gtPoints,
+            expiresAt: Date.now() + CHART_TTL_MS,
+          });
+          return res.json(gtPoints);
+        }
+      } catch (err) {
+        console.warn('geckoterminal chart fallback:', err.message);
+      }
+    }
     try {
-      const gtPoints = await fetchGeckoTerminalChart(crypto, days, fiatRate);
-      if (gtPoints.length > 1) {
+      const dsPoints = await getDexScreenerChartFallback(crypto.platform, crypto.address, days, fiatRate);
+      if (dsPoints.length > 1) {
         chartCache.set(cacheKey, {
-          data: gtPoints,
+          data: dsPoints,
           expiresAt: Date.now() + CHART_TTL_MS,
         });
-        return res.json(gtPoints);
+        return res.json(dsPoints);
       }
-    } catch (err) {
-      console.warn('geckoterminal chart fallback:', err.message);
+    } catch {
+      // Fall through to CoinGecko
     }
   }
 

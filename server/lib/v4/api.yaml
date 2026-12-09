@@ -1023,7 +1023,6 @@ components:
         - challenge
     AuthenticatorAuthenticationResponse:
       type: object
-      additionalProperties: false
       properties:
         authenticatorData:
           $ref: '#/components/schemas/Base64UrlString'
@@ -1032,7 +1031,9 @@ components:
         signature:
           $ref: '#/components/schemas/Base64UrlString'
         userHandle:
-          $ref: '#/components/schemas/Base64UrlString'
+          type: string
+          maxLength: 2048
+          nullable: true
       required:
         - authenticatorData
         - clientDataJSON
@@ -1455,7 +1456,6 @@ components:
         application/json:
           schema:
             type: object
-            additionalProperties: false
             properties:
               id:
                 $ref: '#/components/schemas/Base64UrlString'
@@ -1468,6 +1468,7 @@ components:
               authenticatorAttachment:
                 type: string
                 maxLength: 32
+                nullable: true
               clientExtensionResults:
                 type: object
             required:

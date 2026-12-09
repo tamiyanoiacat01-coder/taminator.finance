@@ -14,12 +14,12 @@ const api = express.Router();
 api.use((req, res, next) => {
   req.getDevice = () => {
     if (!req._device) {
-      req._device = wallets.getDevice(req.query.id).catch(async (err) => {
-        if (err?.status === 404 && await hydrateDeviceFromCookie(req, req.query.id)) {
-          return wallets.getDevice(req.query.id);
+      req._device = (async () => {
+        if (req.query.id) {
+          await hydrateDeviceFromCookie(req, req.query.id);
         }
-        throw err;
-      });
+        return wallets.getDevice(req.query.id);
+      })();
     }
     return req._device;
   };

@@ -51,7 +51,7 @@ export default {
       :crypto="$wallet.crypto"
       :platform="$wallet.platform"
     />
-    <div v-if="$wallet.crypto.coingecko">
+    <div v-if="$wallet.crypto.coingecko || ($wallet.crypto.address && (fiat || chartPoint))">
       <div
         class="&__price"
         :title="fiat"
