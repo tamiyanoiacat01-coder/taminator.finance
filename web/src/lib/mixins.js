@@ -50,6 +50,8 @@ const TRANSIENT_ROUTE_NAMES = new Set([
   'crypto.receive',
   'crypto.import',
   'crypto.export',
+  'settings.export',
+  'settings.transfer',
   'crypto.staking',
   'crypto.derivation',
   'crypto.history',

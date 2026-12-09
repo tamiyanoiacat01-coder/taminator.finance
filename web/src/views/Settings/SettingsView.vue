@@ -185,6 +185,14 @@ export default {
         :title="$t('Hardware security')"
         @click="$router.push({ name: 'settings.hardware' })"
       />
+      <CsListItem
+        :title="$t('Transfer private key')"
+        @click="$router.push({ name: 'settings.transfer' })"
+      />
+      <CsListItem
+        :title="$t('Export private keys')"
+        @click="$router.push({ name: 'settings.export' })"
+      />
     </CsListItems>
 
     <CsListItems

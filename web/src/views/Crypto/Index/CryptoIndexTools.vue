@@ -4,8 +4,6 @@ import CsListItems from '../../../components/CsListItems.vue';
 
 import DeleteIcon from '../../../assets/svg/delete.svg';
 import DerivationIcon from '../../../assets/svg/derivation.svg';
-import ExportIcon from '../../../assets/svg/export.svg';
-import ImportIcon from '../../../assets/svg/import.svg';
 import InfoIcon from '../../../assets/svg/info.svg';
 import StakingIcon from '../../../assets/svg/staking.svg';
 
@@ -13,8 +11,6 @@ export default {
   components: {
     CsListItems,
     CsListItem,
-    ImportIcon,
-    ExportIcon,
     DerivationIcon,
     InfoIcon,
     DeleteIcon,
@@ -23,8 +19,6 @@ export default {
   emits: ['remove'],
   data() {
     return {
-      isExportSupported: this.$wallet.isExportSupported,
-      isImportSupported: this.$wallet.isImportSupported,
       isSettingsSupported: this.$wallet.isSettingsSupported,
       isStakingSupported: this.$wallet.isStakingSupported,
     };
@@ -72,26 +66,6 @@ export default {
       >
         <template #before>
           <StakingIcon />
-        </template>
-      </CsListItem>
-      <CsListItem
-        v-if="isImportSupported"
-        :disabled="$walletState === $STATE_LOADING"
-        :title="$t('Transfer private key')"
-        @click="$router.push({ name: 'crypto.import', params: { cryptoId: $wallet.crypto._id }})"
-      >
-        <template #before>
-          <ImportIcon />
-        </template>
-      </CsListItem>
-      <CsListItem
-        v-if="isExportSupported"
-        :disabled="$walletState === $STATE_LOADING"
-        :title="$t('Export private keys')"
-        @click="$router.push({ name: 'crypto.export', params: { cryptoId: $wallet.crypto._id }})"
-      >
-        <template #before>
-          <ExportIcon />
         </template>
       </CsListItem>
       <CsListItem

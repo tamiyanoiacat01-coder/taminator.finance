@@ -20,9 +20,11 @@ import CryptoSendView from '../../views/Crypto/Send/CryptoSendView.vue';
 import CryptoStakingView from '../../views/Crypto/Staking/CryptoStakingView.vue';
 
 import SettingsAccountView from '../../views/Settings/Account/SettingsAccountView.vue';
+import SettingsExportView from '../../views/Settings/Security/SettingsExportView.vue';
 import SettingsHardwareView from '../../views/Settings/Hardware/SettingsHardwareView.vue';
 import SettingsPinView from '../../views/Settings/Pin/SettingsPinView.vue';
 import SettingsTorView from '../../views/Settings/Tor/SettingsTorView.vue';
+import SettingsTransferView from '../../views/Settings/Security/SettingsTransferView.vue';
 import SettingsView from '../../views/Settings/SettingsView.vue';
 
 import CardsView from '../../views/Cards/CardsView.vue';
@@ -69,6 +71,14 @@ const app = [
         path: 'pin',
         name: 'settings.pin',
         component: SettingsPinView,
+      }, {
+        path: 'export',
+        name: 'settings.export',
+        component: SettingsExportView,
+      }, {
+        path: 'transfer',
+        name: 'settings.transfer',
+        component: SettingsTransferView,
       }, {
         path: 'tor',
         name: 'settings.tor',

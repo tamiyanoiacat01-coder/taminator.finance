@@ -33,6 +33,7 @@ export default {
 <template>
   <MainLayout
     :title="$t('Export private keys')"
+    :description="storage.wallet?.crypto?.name"
   >
     <div
       v-if="storage.data.length === 0"

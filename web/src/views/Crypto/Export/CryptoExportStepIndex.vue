@@ -1,4 +1,6 @@
 <script>
+import { CsWallet } from '@coinspace/cs-common';
+
 import CsButton from '../../../components/CsButton.vue';
 import CsStep from '../../../components/CsStep.vue';
 import MainLayout from '../../../layouts/MainLayout.vue';
@@ -17,15 +19,41 @@ export default {
   data() {
     return {
       isLoading: false,
+      error: undefined,
     };
+  },
+  computed: {
+    wallet() {
+      return this.storage.wallet || this.$wallet;
+    },
   },
   methods: {
     async show() {
       this.isLoading = true;
+      this.error = undefined;
+      const isPinPrompt = this.$account.settings.get('1faWallet');
       await this.walletSeed(async (walletSeed) => {
-        const data = await this.$wallet.getPrivateKey(walletSeed);
-        this.updateStorage({ data });
-        this.next('show');
+        try {
+          const { wallet } = this;
+          if (wallet.state === CsWallet.STATE_NEED_INITIALIZATION) {
+            await this.$account.initWallet(wallet, walletSeed);
+          }
+          if (wallet.state !== this.$STATE_LOADED) {
+            await this.$account.loadWallet(wallet, { cleanup: true, silent: false });
+          }
+          if (wallet.state === this.$STATE_ERROR) {
+            this.error = this.$account.unknownError();
+            if (isPinPrompt) this.back();
+            return;
+          }
+          const data = await wallet.getPrivateKey(walletSeed);
+          this.updateStorage({ data });
+          this.next('show');
+        } catch (err) {
+          console.error(err);
+          this.error = this.$account.unknownError(err);
+          if (isPinPrompt) this.back();
+        }
       });
       this.isLoading = false;
     },
@@ -36,6 +64,7 @@ export default {
 <template>
   <MainLayout
     :title="$t('Export private keys')"
+    :description="storage.wallet?.crypto?.name"
   >
     <div class="&__container">
       <div
@@ -47,6 +76,12 @@ export default {
         <div class="&__warning-info">
           <!-- eslint-disable-next-line max-len -->
           {{ $t("Your private keys are keys to your funds so DO NOT SHARE them with anyone unless you'd like them to have access to your funds.") }}
+        </div>
+        <div
+          v-if="error"
+          class="&__error"
+        >
+          {{ error }}
         </div>
       </div>
       <CsButton
@@ -98,6 +133,11 @@ export default {
     }
 
     &__warning-info {
+      @include text-md;
+      color: var(--color-danger);
+    }
+
+    &__error {
       @include text-md;
       color: var(--color-danger);
     }

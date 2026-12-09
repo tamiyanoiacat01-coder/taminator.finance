@@ -43,19 +43,26 @@ export default {
       error: undefined,
     };
   },
+  computed: {
+    wallet() {
+      return this.storage.wallet || this.$wallet;
+    },
+  },
   methods: {
     async confirm() {
       this.isLoading = true;
       this.error = undefined;
-      const price = await this.$account.market.getPrice(this.$wallet.crypto._id, this.$currency);
-      this.updateStorage({
-        price,
-        address: 'your wallet',
-        privateKey: this.privateKey,
-      });
-
       try {
-        const amount = await this.$wallet.estimateImport({
+        const price = await this.$account.market.getPrice(this.wallet.crypto._id, this.$currency);
+        this.updateStorage({
+          price,
+          crypto: this.wallet.crypto,
+          platform: this.wallet.platform,
+          address: 'your wallet',
+          privateKey: this.privateKey,
+        });
+
+        const amount = await this.wallet.estimateImport({
           privateKey: this.privateKey,
           feeRate: this.storage.feeRate,
           price: this.storage.priceUSD,
@@ -66,7 +73,7 @@ export default {
         if (err instanceof errors.SmallAmountError || err instanceof errors.MinimumReserveDestinationError) {
           this.error = this.$t('Balance of private key is too small for transfer. Minimum is {amount} {symbol}', {
             amount: err.amount,
-            symbol: this.$wallet.crypto.symbol,
+            symbol: this.wallet.crypto.symbol,
           });
           return;
         }
@@ -81,11 +88,12 @@ export default {
         if (err instanceof errors.InsufficientCoinForTransactionFeeError) {
           this.error = this.$t('Insufficient funds to pay the transaction fee. Required {amount} {symbol}', {
             amount: err.amount,
-            symbol: this.$wallet.platform.symbol,
+            symbol: this.wallet.platform.symbol,
           });
           return;
         }
         console.error(err);
+        this.error = this.$account.unknownError(err);
       } finally {
         this.isLoading = false;
       }
@@ -102,9 +110,12 @@ export default {
 </script>
 
 <template>
-  <MainLayout :title="$t('Transfer private key')">
+  <MainLayout
+    :title="$t('Transfer private key')"
+    :description="storage.wallet?.crypto?.name"
+  >
     <div class="&__info">
-      {{ $wallet.crypto.type === 'coin' ?
+      {{ wallet.crypto.type === 'coin' ?
         $t('This will transfer all coins from the private key address to your wallet.') :
         $t('This will transfer all tokens from the private key address to your wallet.')
       }}

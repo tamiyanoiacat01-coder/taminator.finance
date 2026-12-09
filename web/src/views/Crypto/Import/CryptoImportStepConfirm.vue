@@ -19,7 +19,8 @@ export default {
     async confirm() {
       this.isLoading = true;
       try {
-        await this.$wallet.createImport({
+        const wallet = this.storage.wallet || this.$wallet;
+        await wallet.createImport({
           privateKey: this.storage.privateKey,
           feeRate: this.storage.feeRate,
           price: this.storage.priceUSD,
@@ -38,7 +39,10 @@ export default {
 </script>
 
 <template>
-  <MainLayout :title="$t('Confirm transaction')">
+  <MainLayout
+    :title="$t('Confirm transaction')"
+    :description="storage.wallet?.crypto?.name"
+  >
     <CsTransactionConfirm
       :transaction="storage"
       :isLoading="isLoading"
